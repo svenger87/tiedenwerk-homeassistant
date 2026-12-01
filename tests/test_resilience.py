@@ -18,11 +18,11 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.kinboard.api import KinboardAuthError, KinboardConnectionError
-from custom_components.kinboard.const import DOMAIN, STORAGE_KEY_CURSOR
+from custom_components.tiedenwerk.api import TiedenwerkAuthError, TiedenwerkConnectionError
+from custom_components.tiedenwerk.const import DOMAIN, STORAGE_KEY_CURSOR
 
 
-def _event(event_id: int, event_type: str = "kinboard_task_completed"):
+def _event(event_id: int, event_type: str = "tiedenwerk_task_completed"):
     return {"event_id": event_id, "event_type": event_type, "payload": {"n": event_id}}
 
 
@@ -40,12 +40,12 @@ def _collect(hass) -> list[int]:
     def _listen(event):
         seen.append(event.data["n"])
 
-    hass.bus.async_listen("kinboard_task_completed", _listen)
+    hass.bus.async_listen("tiedenwerk_task_completed", _listen)
     return seen
 
 
 async def _setup(hass, entry, client):
-    with patch("custom_components.kinboard.KinboardClient", return_value=client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=client):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
 
@@ -86,13 +86,13 @@ async def test_home_assistant_restart_resumes_from_the_cursor(
     assert seen == [1, 2], "an event was replayed after the restart"
 
 
-async def test_kinboard_restart_recovers_without_intervention(
+async def test_tiedenwerk_restart_recovers_without_intervention(
     hass, config_entry, mock_client
 ):
-    """Kinboard going away is a poll failure, not a broken configuration.
+    """Tiedenwerk going away is a poll failure, not a broken configuration.
 
     Entities go unavailable and come back. Requiring the user to reload the
-    integration after every Kinboard update would make updating Kinboard a
+    integration after every Tiedenwerk update would make updating Tiedenwerk a
     two-system chore.
     """
     config_entry.add_to_hass(hass)
@@ -100,7 +100,7 @@ async def test_kinboard_restart_recovers_without_intervention(
     coordinator = config_entry.runtime_data
     assert coordinator.last_update_success
 
-    mock_client.async_get_summary.side_effect = KinboardConnectionError("restarting")
+    mock_client.async_get_summary.side_effect = TiedenwerkConnectionError("restarting")
     await coordinator.async_refresh()
     assert not coordinator.last_update_success
 
@@ -110,7 +110,7 @@ async def test_kinboard_restart_recovers_without_intervention(
     assert config_entry.state is ConfigEntryState.LOADED
 
 
-async def test_events_missed_while_kinboard_was_down_are_not_lost(
+async def test_events_missed_while_tiedenwerk_was_down_are_not_lost(
     hass, config_entry, mock_client
 ):
     """The cursor does not advance on a failed fetch, so the next poll
@@ -122,7 +122,7 @@ async def test_events_missed_while_kinboard_was_down_are_not_lost(
     await _setup(hass, config_entry, mock_client)
 
     coordinator = config_entry.runtime_data
-    mock_client.async_get_events.side_effect = KinboardConnectionError("down")
+    mock_client.async_get_events.side_effect = TiedenwerkConnectionError("down")
     await coordinator.async_refresh()
 
     mock_client.async_get_events.side_effect = None
@@ -182,7 +182,7 @@ async def test_the_cursor_never_goes_backwards(hass, config_entry, mock_client):
 async def test_a_server_that_resends_is_not_believed(hass, config_entry, mock_client):
     """The real defence, independent of the server filtering correctly.
 
-    Kinboard filters on `id > after`, so this should never happen. But the
+    Tiedenwerk filters on `id > after`, so this should never happen. But the
     promise is to every automation a household has written, and it should not
     rest on the other side staying correct forever — a doubled event flashes
     the lights twice and cannot be diagnosed from the outside.
@@ -208,7 +208,7 @@ async def test_a_server_that_resends_is_not_believed(hass, config_entry, mock_cl
 async def test_a_backlog_is_drained_in_one_cycle(hass, config_entry, mock_client):
     """`has_more` means "come back immediately", and now we do.
 
-    Fetching one page per poll meant that after a few hours of Kinboard being
+    Fetching one page per poll meant that after a few hours of Tiedenwerk being
     unreachable a household caught up at 100 events a minute — the events were
     not lost, but an automation could fire an hour after the thing it reacts to.
     """
@@ -249,12 +249,12 @@ async def test_draining_stops_when_a_page_adds_nothing(hass, config_entry, mock_
 async def test_a_service_call_outside_its_scope_fails_loudly(
     hass, setup_integration, mock_client
 ):
-    """Kinboard rejects it; Home Assistant has to say so rather than swallow it.
+    """Tiedenwerk rejects it; Home Assistant has to say so rather than swallow it.
 
     A silent no-op is the worst outcome — the automation looks like it ran and
     the shopping item never appears.
     """
-    mock_client.async_call_service.side_effect = KinboardAuthError("missing scope tasks:write")
+    mock_client.async_call_service.side_effect = TiedenwerkAuthError("missing scope tasks:write")
 
     with pytest.raises(HomeAssistantError) as err:
         await hass.services.async_call(
@@ -270,7 +270,7 @@ async def test_a_scope_failure_does_not_take_the_integration_down(
     hass, setup_integration, mock_client
 ):
     """One refused call is a permissions problem, not a broken connection."""
-    mock_client.async_call_service.side_effect = KinboardAuthError("nope")
+    mock_client.async_call_service.side_effect = TiedenwerkAuthError("nope")
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
             DOMAIN, "create_note", {"text": "hallo"}, blocking=True

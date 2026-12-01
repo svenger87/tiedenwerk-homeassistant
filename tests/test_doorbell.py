@@ -1,4 +1,4 @@
-"""A doorbell ringing puts its camera on Kinboard's wall displays.
+"""A doorbell ringing puts its camera on Tiedenwerk's wall displays.
 
 The rule for "rang" is tested transition by transition, because both ways of
 getting it wrong are bad: a missed ring is the feature not working, and a
@@ -17,16 +17,16 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.kinboard.api import (
-    KinboardAuthError,
-    KinboardConnectionError,
-    KinboardRateLimitError,
-    KinboardRequestError,
-    KinboardVersionError,
+from custom_components.tiedenwerk.api import (
+    TiedenwerkAuthError,
+    TiedenwerkConnectionError,
+    TiedenwerkRateLimitError,
+    TiedenwerkRequestError,
+    TiedenwerkVersionError,
 )
-from custom_components.kinboard.const import DOMAIN
-from custom_components.kinboard.diagnostics import async_get_config_entry_diagnostics
-from custom_components.kinboard.doorbell import is_ring
+from custom_components.tiedenwerk.const import DOMAIN
+from custom_components.tiedenwerk.diagnostics import async_get_config_entry_diagnostics
+from custom_components.tiedenwerk.doorbell import is_ring
 
 BELL = "binary_sensor.front_door_ding"
 OTHER_BELL = "event.back_door_doorbell"
@@ -103,19 +103,19 @@ def test_other_domains_never_ring():
 def clock():
     """The debounce clock, moved by hand."""
     now = [1000.0]
-    with patch("custom_components.kinboard.doorbell._monotonic", side_effect=lambda: now[0]):
+    with patch("custom_components.tiedenwerk.doorbell._monotonic", side_effect=lambda: now[0]):
         yield now
 
 
 @pytest.fixture
 async def doorbells(hass, config_entry, mock_client, clock):
-    """An entry whose Kinboard has one camera with a doorbell."""
+    """An entry whose Tiedenwerk has one camera with a doorbell."""
     mock_client.async_get_cameras.return_value = CAMERAS
     # The bell exists, and is off, before the integration starts.
     hass.states.async_set(BELL, "off")
     hass.states.async_set(OTHER_BELL, "unknown")
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
     return config_entry
@@ -145,7 +145,7 @@ async def test_the_state_a_bell_has_at_startup_is_not_a_ring(hass, config_entry,
     """A bell that is already `on` when Home Assistant starts did not just ring."""
     mock_client.async_get_cameras.return_value = CAMERAS
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -162,7 +162,7 @@ async def test_an_event_doorbell_rings_on_its_first_press(hass, config_entry, mo
     ]
     hass.states.async_set(OTHER_BELL, "unknown")
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -192,7 +192,7 @@ async def test_the_debounce_is_per_bell(hass, config_entry, mock_client, clock):
     hass.states.async_set(BELL, "off")
     hass.states.async_set("binary_sensor.back", "off")
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -225,7 +225,7 @@ async def test_a_changed_mapping_is_picked_up_on_the_next_poll(hass, doorbells, 
 
 
 async def test_a_failed_poll_keeps_the_doorbell_working(hass, doorbells, mock_client):
-    mock_client.async_get_cameras.side_effect = KinboardConnectionError("down")
+    mock_client.async_get_cameras.side_effect = TiedenwerkConnectionError("down")
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=301))
     await hass.async_block_till_done()
 
@@ -247,7 +247,7 @@ async def test_a_bell_that_is_not_a_bell_is_not_watched(hass, config_entry, mock
     ]
     hass.states.async_set("light.porch", "off")
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -256,13 +256,13 @@ async def test_a_bell_that_is_not_a_bell_is_not_watched(hass, config_entry, mock
     assert "light.porch" in caplog.text
 
 
-# -- what Kinboard answers ----------------------------------------------------
+# -- what Tiedenwerk answers ----------------------------------------------------
 
 
 def _our_warnings(caplog) -> list[logging.LogRecord]:
     return [
         r for r in caplog.records
-        if r.levelno >= logging.WARNING and r.name.startswith("custom_components.kinboard")
+        if r.levelno >= logging.WARNING and r.name.startswith("custom_components.tiedenwerk")
     ]
 
 
@@ -273,7 +273,7 @@ def _issue(hass, entry):
 async def test_a_missing_scope_raises_a_repair_that_clears_on_success(
     hass, doorbells, mock_client, clock, caplog
 ):
-    mock_client.async_show_camera.side_effect = KinboardAuthError("nope", status=403)
+    mock_client.async_show_camera.side_effect = TiedenwerkAuthError("nope", status=403)
 
     await _ring(hass)
     clock[0] += 11
@@ -293,17 +293,17 @@ async def test_a_missing_scope_raises_a_repair_that_clears_on_success(
 
 async def test_a_dead_token_is_left_to_reauth(hass, doorbells, mock_client):
     """401 is the coordinator's business; the repair is about a missing permission."""
-    mock_client.async_show_camera.side_effect = KinboardAuthError("nope", status=401)
+    mock_client.async_show_camera.side_effect = TiedenwerkAuthError("nope", status=401)
     await _ring(hass)
     assert _issue(hass, doorbells) is None
 
 
-async def test_a_kinboard_without_cameras_turns_the_feature_off_quietly(
+async def test_a_tiedenwerk_without_cameras_turns_the_feature_off_quietly(
     hass, config_entry, mock_client, caplog
 ):
-    mock_client.async_get_cameras.side_effect = KinboardVersionError("404")
+    mock_client.async_get_cameras.side_effect = TiedenwerkVersionError("404")
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=301))
@@ -317,20 +317,20 @@ async def test_a_kinboard_without_cameras_turns_the_feature_off_quietly(
 
 
 async def test_an_unknown_camera_is_a_warning_naming_both(hass, doorbells, mock_client, caplog):
-    mock_client.async_show_camera.side_effect = KinboardRequestError('no camera "cam-front"')
+    mock_client.async_show_camera.side_effect = TiedenwerkRequestError('no camera "cam-front"')
     await _ring(hass)
     warning = next(r for r in caplog.records if r.levelno == logging.WARNING)
     assert BELL in warning.message and "cam-front" in warning.message
 
 
 async def test_rate_limiting_is_not_a_warning(hass, doorbells, mock_client, caplog):
-    mock_client.async_show_camera.side_effect = KinboardRateLimitError("429", retry_after=60)
+    mock_client.async_show_camera.side_effect = TiedenwerkRateLimitError("429", retry_after=60)
     await _ring(hass)
     assert not _our_warnings(caplog)
 
 
-async def test_an_unreachable_kinboard_is_a_warning_not_a_crash(hass, doorbells, mock_client, clock, caplog):
-    mock_client.async_show_camera.side_effect = KinboardConnectionError("timeout")
+async def test_an_unreachable_tiedenwerk_is_a_warning_not_a_crash(hass, doorbells, mock_client, clock, caplog):
+    mock_client.async_show_camera.side_effect = TiedenwerkConnectionError("timeout")
     await _ring(hass)
     assert any(r.levelno == logging.WARNING and BELL in r.message for r in caplog.records)
 
@@ -386,7 +386,7 @@ async def test_the_action_with_only_a_camera(hass, setup_integration, mock_clien
         pytest.param({"camera": "x", "durration": 30}, id="misspelt field"),
     ],
 )
-async def test_the_action_refuses_what_kinboard_would(hass, setup_integration, mock_client, data):
+async def test_the_action_refuses_what_tiedenwerk_would(hass, setup_integration, mock_client, data):
     import voluptuous as vol
 
     with pytest.raises(vol.Invalid):
@@ -397,7 +397,7 @@ async def test_the_action_refuses_what_kinboard_would(hass, setup_integration, m
 async def test_the_action_says_when_it_is_rate_limited(hass, setup_integration, mock_client):
     from homeassistant.exceptions import HomeAssistantError
 
-    mock_client.async_show_camera.side_effect = KinboardRateLimitError("429", retry_after=42)
+    mock_client.async_show_camera.side_effect = TiedenwerkRateLimitError("429", retry_after=42)
     with pytest.raises(HomeAssistantError, match="rate limiting.*42 s"):
         await hass.services.async_call(DOMAIN, "show_camera", {"camera": "x"}, blocking=True)
 
@@ -405,6 +405,6 @@ async def test_the_action_says_when_it_is_rate_limited(hass, setup_integration, 
 async def test_the_action_names_the_missing_scope(hass, setup_integration, mock_client):
     from homeassistant.exceptions import HomeAssistantError
 
-    mock_client.async_show_camera.side_effect = KinboardAuthError("403", status=403)
+    mock_client.async_show_camera.side_effect = TiedenwerkAuthError("403", status=403)
     with pytest.raises(HomeAssistantError, match="announcements:write"):
         await hass.services.async_call(DOMAIN, "show_camera", {"camera": "x"}, blocking=True)

@@ -3,7 +3,7 @@
 This is the quiet failure mode of the whole design: `extra_state_attributes`
 skips any declared key the payload does not carry, so a name that never
 matches produces a sensor missing that attribute and no error anywhere. It
-cost `sensor.kinboard_next_family_event` its start time, undetected, because
+cost `sensor.tiedenwerk_next_family_event` its start time, undetected, because
 the sensor still worked and still had four other attributes.
 """
 
@@ -12,8 +12,8 @@ from __future__ import annotations
 import pytest
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.kinboard.const import DOMAIN
-from custom_components.kinboard.sensor import SENSORS
+from custom_components.tiedenwerk.const import DOMAIN
+from custom_components.tiedenwerk.sensor import SENSORS
 
 from .conftest import FAMILY_ID, SUMMARY
 

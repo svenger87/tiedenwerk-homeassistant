@@ -11,11 +11,11 @@ from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntryState
 
-from custom_components.kinboard.api import KinboardAuthError, KinboardConnectionError
-from custom_components.kinboard.const import DOMAIN
+from custom_components.tiedenwerk.api import TiedenwerkAuthError, TiedenwerkConnectionError
+from custom_components.tiedenwerk.const import DOMAIN
 
 
-def _event(event_id: int, event_type: str = "kinboard_task_completed", **payload):
+def _event(event_id: int, event_type: str = "tiedenwerk_task_completed", **payload):
     return {
         "event_id": event_id,
         "event_type": event_type,
@@ -26,31 +26,53 @@ def _event(event_id: int, event_type: str = "kinboard_task_completed", **payload
 async def test_known_events_reach_the_bus(hass, config_entry, mock_client):
     """An automation triggers on `platform: event`, so the type is fired verbatim."""
     seen = []
-    hass.bus.async_listen("kinboard_task_completed", lambda e: seen.append(e.data))
+    hass.bus.async_listen("tiedenwerk_task_completed", lambda e: seen.append(e.data))
 
     mock_client.async_get_events.return_value = {"events": [_event(1, task_id="t-42")], "has_more": False}
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
     assert seen == [{"task_id": "t-42"}]
 
 
+async def test_an_event_under_the_servers_old_name_arrives_under_the_new_one(
+    hass, config_entry, mock_client
+):
+    """Event rows are stored with their type, so a server keeps sending the
+    names from before the rename. An automation must only ever need one name."""
+    seen_new, seen_old = [], []
+    hass.bus.async_listen("tiedenwerk_task_completed", lambda e: seen_new.append(e.data))
+    hass.bus.async_listen("kinboard_task_completed", lambda e: seen_old.append(e.data))
+
+    mock_client.async_get_events.return_value = {
+        "events": [_event(1, "kinboard_task_completed", task_id="t-7")],
+        "has_more": False,
+    }
+    config_entry.add_to_hass(hass)
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert seen_new == [{"task_id": "t-7"}]
+    assert seen_old == []
+
+
 async def test_an_unknown_event_type_is_skipped_but_still_advances_the_cursor(
     hass, config_entry, mock_client
 ):
-    """A newer Kinboard may emit events this version has never heard of.
+    """A newer Tiedenwerk may emit events this version has never heard of.
 
     Ignoring them is right. Refusing to move past them would wedge the cursor
-    permanently and stop every later event — which would make any Kinboard
+    permanently and stop every later event — which would make any Tiedenwerk
     upgrade a breaking one.
     """
     mock_client.async_get_events.return_value = {"events": [
-        _event(7, "kinboard_something_from_the_future")
+        _event(7, "tiedenwerk_something_from_the_future")
     ], "has_more": False}
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -66,7 +88,7 @@ async def test_the_cursor_resumes_rather_than_replays(hass, config_entry, mock_c
     """RFC-001 section 7: a restart of either system loses nothing."""
     mock_client.async_get_events.return_value = {"events": [_event(3), _event(5), _event(4)], "has_more": False}
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -81,9 +103,9 @@ async def test_the_cursor_resumes_rather_than_replays(hass, config_entry, mock_c
 
 async def test_a_failed_event_fetch_leaves_entities_alone(hass, config_entry, mock_client):
     """Entity state is still good and the cursor has not moved, so nothing is lost."""
-    mock_client.async_get_events.side_effect = KinboardConnectionError("flaky")
+    mock_client.async_get_events.side_effect = TiedenwerkConnectionError("flaky")
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -96,14 +118,14 @@ async def test_one_rejection_does_not_disable_the_integration(
 ):
     """The failure that took a real household's board off the air.
 
-    Kinboard could not reach its database for a few seconds during a restart
+    Tiedenwerk could not reach its database for a few seconds during a restart
     and answered 401, because "no such token" and "cannot check" shared a code
     path. Reauth stops polling until a person intervenes, so a passing 401
     disabled the integration until somebody noticed the sensors had gone.
     """
-    mock_client.async_get_summary.side_effect = KinboardAuthError("database was restarting")
+    mock_client.async_get_summary.side_effect = TiedenwerkAuthError("database was restarting")
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -120,13 +142,13 @@ async def test_a_dead_token_asks_for_reauth_instead_of_looping(
 ):
     """A rejection that persists is a real one.
 
-    Kinboard tokens are designed to be rotated, so this is a routine path — it
+    Tiedenwerk tokens are designed to be rotated, so this is a routine path — it
     just has to take more than one refused poll to get here.
     """
-    mock_client.async_get_summary.side_effect = KinboardAuthError("revoked")
+    mock_client.async_get_summary.side_effect = TiedenwerkAuthError("revoked")
     config_entry.add_to_hass(hass)
 
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
         # A second refusal, inside the patch so no real client is built.

@@ -19,12 +19,13 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from awesomeversion import AwesomeVersion
 
 from .api import (
-    KinboardAuthError,
-    KinboardClient,
-    KinboardConnectionError,
-    KinboardVersionError,
+    TiedenwerkAuthError,
+    TiedenwerkClient,
+    TiedenwerkConnectionError,
+    TiedenwerkVersionError,
 )
-from .const import CONF_BASE_URL, CONF_TOKEN, DOMAIN, MIN_KINBOARD_VERSION
+from .const import CONF_BASE_URL, CONF_TOKEN, DOMAIN, MIN_TIEDENWERK_VERSION
+from .migration import CONF_LEGACY_ENTRY_ID, LEGACY_DOMAIN, entries_to_import
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ def _core_version(raw: str) -> AwesomeVersion:
     running an rc are the testers, and the API they need landed before the rc
     was cut.
 
-    Found by installing this into a real Home Assistant against Kinboard
+    Found by installing this into a real Home Assistant against Tiedenwerk
     1.9.0-rc.1, which refused with "unsupported_version".
     """
     return AwesomeVersion(re.split(r"[-+]", raw.strip(), maxsplit=1)[0])
@@ -56,8 +57,8 @@ STEP_USER_SCHEMA = vol.Schema(
 REQUIRED_SCOPES = {"family:read"}
 
 
-class KinboardConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Connect Home Assistant to a Kinboard instance."""
+class TiedenwerkConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Connect Home Assistant to a Tiedenwerk instance."""
 
     VERSION = 1
 
@@ -67,21 +68,21 @@ class KinboardConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _validate(self, base_url: str, token: str) -> tuple[dict[str, Any] | None, str | None]:
         """Return (info, error_key). Exactly one is None."""
         session = async_get_clientsession(self.hass)
-        client = KinboardClient(session, base_url, token)
+        client = TiedenwerkClient(session, base_url, token)
         try:
             info = await client.async_get_info()
-        except KinboardAuthError:
+        except TiedenwerkAuthError:
             return None, "invalid_auth"
-        except KinboardVersionError:
+        except TiedenwerkVersionError:
             return None, "unsupported_version"
-        except KinboardConnectionError:
+        except TiedenwerkConnectionError:
             return None, "cannot_connect"
         except Exception:  # noqa: BLE001 — surfaced as "unknown", and logged
-            _LOGGER.exception("Unexpected error validating the Kinboard connection")
+            _LOGGER.exception("Unexpected error validating the Tiedenwerk connection")
             return None, "unknown"
 
         version = info.get("version")
-        if version and _core_version(version) < AwesomeVersion(MIN_KINBOARD_VERSION):
+        if version and _core_version(version) < AwesomeVersion(MIN_TIEDENWERK_VERSION):
             return None, "unsupported_version"
 
         scopes = set(info.get("scopes") or [])
@@ -93,6 +94,59 @@ class KinboardConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        if user_input is None and entries_to_import(self.hass):
+            # Home Assistant only loads this integration once it has an entry,
+            # so this is the first moment it can notice the old setup. Make
+            # taking it over the obvious choice, not something to know about.
+            return await self.async_step_migrate()
+        return await self.async_step_connect(user_input)
+
+    async def async_step_migrate(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        families = ", ".join(e.title for e in entries_to_import(self.hass))
+        return self.async_show_menu(
+            step_id="migrate",
+            menu_options=["take_over", "connect"],
+            description_placeholders={"families": families},
+        )
+
+    async def async_step_take_over(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """One click: the first old family now, the others follow by themselves."""
+        pending = entries_to_import(self.hass)
+        if not pending:
+            return self.async_abort(reason="legacy_entry_gone")
+        return await self._async_create_from_legacy(pending[0].entry_id)
+
+    async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
+        """Started by migration.async_continue for each remaining old family."""
+        return await self._async_create_from_legacy(import_data[CONF_LEGACY_ENTRY_ID])
+
+    async def _async_create_from_legacy(self, legacy_entry_id: str) -> ConfigFlowResult:
+        """A new entry with the old one's address, token, title and options.
+
+        Not checked against the server: the old entry worked, and a Tiedenwerk
+        that happens to be down right now must not stop the move. A token that
+        no longer works reaches reauth the usual way. The setup of the new
+        entry does the rest (migration.async_take_over).
+        """
+        old = self.hass.config_entries.async_get_entry(legacy_entry_id)
+        if old is None or old.domain != LEGACY_DOMAIN or not old.unique_id:
+            return self.async_abort(reason="legacy_entry_gone")
+        await self.async_set_unique_id(old.unique_id)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=old.title,
+            data={CONF_BASE_URL: old.data.get(CONF_BASE_URL), CONF_TOKEN: old.data.get(CONF_TOKEN)},
+            options=dict(old.options),
+        )
+
+    async def async_step_connect(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Address and token, typed in. Shown as the "user" step."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -121,7 +175,7 @@ class KinboardConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Change the address or the token without starting again.
 
-        Without this, moving Kinboard to a different host — a new port, a
+        Without this, moving Tiedenwerk to a different host — a new port, a
         Tailscale name, https — meant deleting the integration and adding it
         back, which throws away every entity id and silently breaks whatever
         automations referenced them. Reauth cannot serve: it only asks for a
@@ -138,7 +192,7 @@ class KinboardConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = error
             else:
                 assert info is not None
-                # Still the same family, or it is a different Kinboard and the
+                # Still the same family, or it is a different Tiedenwerk and the
                 # entities would silently start describing another household.
                 await self.async_set_unique_id(info["family_id"])
                 self._abort_if_unique_id_mismatch(reason="wrong_family")
@@ -156,7 +210,7 @@ class KinboardConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth(
         self, entry_data: dict[str, Any]
     ) -> ConfigFlowResult:
-        """Token was revoked or rotated. Kinboard tokens are designed to be
+        """Token was revoked or rotated. Tiedenwerk tokens are designed to be
         rotated, so this is a routine path, not an exceptional one."""
         self._reauth_entry_data = dict(entry_data)
         return await self.async_step_reauth_confirm()

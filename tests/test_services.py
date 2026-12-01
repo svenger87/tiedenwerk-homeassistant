@@ -1,7 +1,7 @@
 """add_pocket_money and dismiss_attention, down to the exact payload sent.
 
 Both were declared with RFC-001's field names from the start and both failed
-on every call, because Kinboard read different ones (svenger87/tiedenwerk#309).
+on every call, because Tiedenwerk read different ones (svenger87/tiedenwerk#309).
 Nothing on this side noticed, because nothing here looked at what actually
 went over the wire. These tests do — and they also pin the two shortcuts that
 make the services usable at all: picking a child by their sensor rather than
@@ -17,8 +17,8 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.kinboard.api import KinboardRequestError
-from custom_components.kinboard.const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
+from custom_components.tiedenwerk.api import TiedenwerkRequestError
+from custom_components.tiedenwerk.const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
 
 from .conftest import FAMILY_ID, SUMMARY
 
@@ -44,7 +44,7 @@ async def _call(hass, service: str, data: dict) -> None:
 
 
 async def test_pocket_money_by_entity_sends_the_person_id(hass, setup_integration, mock_client):
-    """The child is picked by their sensor; Kinboard is sent their person_id."""
+    """The child is picked by their sensor; Tiedenwerk is sent their person_id."""
     purse = _entity_id(hass, "sensor", "pocket_money_child-1")
 
     await _call(hass, "add_pocket_money", {"entity_id": purse, "amount": 2.5, "reason": "Rasen gemaeht"})
@@ -65,7 +65,7 @@ async def test_pocket_money_by_person_id_is_passed_through(hass, setup_integrati
 
 
 async def test_an_amount_written_as_text_is_sent_as_a_number(hass, setup_integration, mock_client):
-    """YAML makes "2.50" as easy to write as 2.50; Kinboard accepts only a number."""
+    """YAML makes "2.50" as easy to write as 2.50; Tiedenwerk accepts only a number."""
     await _call(hass, "add_pocket_money", {"person_id": "child-1", "amount": "2.50", "reason": "x"})
 
     assert _sent(mock_client)[1]["amount"] == 2.5
@@ -108,7 +108,7 @@ async def test_exactly_one_way_of_naming_the_child(hass, setup_integration, mock
 @pytest.mark.parametrize(
     "key",
     [
-        pytest.param("shopping_items", id="another kinboard sensor"),
+        pytest.param("shopping_items", id="another tiedenwerk sensor"),
         pytest.param("saving_goals_mia_tesla siku", id="a saving goal"),
     ],
 )
@@ -117,18 +117,18 @@ async def test_only_a_pocket_money_sensor_names_a_child(
 ):
     """Any other sensor — ours or not — is refused by name, not sent as a guess."""
     entity_id = _entity_id(hass, "sensor", key)
-    with pytest.raises(ServiceValidationError, match="not a Kinboard pocket money sensor"):
+    with pytest.raises(ServiceValidationError, match="not a Tiedenwerk pocket money sensor"):
         await _call(hass, "add_pocket_money", {"entity_id": entity_id, "amount": 1, "reason": "x"})
     mock_client.async_call_service.assert_not_awaited()
 
 
 async def test_a_foreign_entity_is_refused(hass, setup_integration, mock_client):
-    with pytest.raises(ServiceValidationError, match="not a Kinboard pocket money sensor"):
+    with pytest.raises(ServiceValidationError, match="not a Tiedenwerk pocket money sensor"):
         await _call(hass, "add_pocket_money", {"entity_id": "sensor.outside_temperature", "amount": 1, "reason": "x"})
     mock_client.async_call_service.assert_not_awaited()
 
 
-async def test_zero_is_refused_before_it_reaches_kinboard(hass, setup_integration, mock_client):
+async def test_zero_is_refused_before_it_reaches_tiedenwerk(hass, setup_integration, mock_client):
     with pytest.raises(ServiceValidationError, match="non-zero"):
         await _call(hass, "add_pocket_money", {"person_id": "child-1", "amount": 0, "reason": "x"})
     mock_client.async_call_service.assert_not_awaited()
@@ -153,7 +153,7 @@ async def test_the_picked_child_chooses_the_family(hass, setup_integration, mock
         data={CONF_BASE_URL: "http://other.test", CONF_TOKEN: "kbi_other"},
     )
     other.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=other_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=other_client):
         assert await hass.config_entries.async_setup(other.entry_id)
         await hass.async_block_till_done()
 
@@ -165,10 +165,10 @@ async def test_the_picked_child_chooses_the_family(hass, setup_integration, mock
     other_client.async_call_service.assert_not_awaited()
 
 
-async def test_an_older_kinboard_says_it_needs_updating(hass, setup_integration, mock_client):
-    """The payload stays RFC-shaped, so a Kinboard from before the fix still
+async def test_an_older_tiedenwerk_says_it_needs_updating(hass, setup_integration, mock_client):
+    """The payload stays RFC-shaped, so a Tiedenwerk from before the fix still
     refuses it — but the error now names the server, not just "400"."""
-    mock_client.async_call_service.side_effect = KinboardRequestError(
+    mock_client.async_call_service.side_effect = TiedenwerkRequestError(
         "`person` and a non-zero `amount` are required"
     )
     with pytest.raises(HomeAssistantError) as err:
@@ -204,17 +204,17 @@ async def test_nothing_outstanding_is_said_plainly(hass, setup_integration, mock
     mock_client.async_call_service.assert_not_awaited()
 
 
-async def test_an_older_kinboard_without_keys_asks_for_an_id(hass, setup_integration, mock_client):
+async def test_an_older_tiedenwerk_without_keys_asks_for_an_id(hass, setup_integration, mock_client):
     """{count, top} with no top_key: there is something, but no way to name it."""
     setup_integration.runtime_data.async_set_updated_data(
         {**SUMMARY, "attention": {"count": 1, "top": "Zahnarzt"}}
     )
-    with pytest.raises(ServiceValidationError, match="Pass attention_id, or update Kinboard"):
+    with pytest.raises(ServiceValidationError, match="Pass attention_id, or update Tiedenwerk"):
         await _call(hass, "dismiss_attention", {})
     mock_client.async_call_service.assert_not_awaited()
 
 
-# -- binary_sensor.kinboard_attention_required ------------------------------
+# -- binary_sensor.tiedenwerk_attention_required ------------------------------
 
 
 async def test_the_attention_sensor_names_what_is_outstanding(hass, setup_integration):
@@ -233,9 +233,9 @@ async def test_the_attention_sensor_names_what_is_outstanding(hass, setup_integr
 
 async def test_items_stay_bounded_and_out_of_the_recorder(hass, setup_integration):
     """Every recorded attribute is copied on each state change, forever."""
-    from custom_components.kinboard.binary_sensor import KinboardAttentionRequired
+    from custom_components.tiedenwerk.binary_sensor import TiedenwerkAttentionRequired
 
-    assert "items" in KinboardAttentionRequired._unrecorded_attributes
+    assert "items" in TiedenwerkAttentionRequired._unrecorded_attributes
 
     many = [{"key": f"k{i}", "title": f"t{i}", "priority": 1} for i in range(25)]
     setup_integration.runtime_data.async_set_updated_data(
@@ -248,7 +248,7 @@ async def test_items_stay_bounded_and_out_of_the_recorder(hass, setup_integratio
     assert state.attributes["count"] == 25
 
 
-async def test_an_older_kinboard_degrades_to_what_it_sends(hass, setup_integration):
+async def test_an_older_tiedenwerk_degrades_to_what_it_sends(hass, setup_integration):
     """A server from before #309 sends {count, top}. The sensor shows those and
     does not invent an empty `items` that would contradict `count`."""
     setup_integration.runtime_data.async_set_updated_data(

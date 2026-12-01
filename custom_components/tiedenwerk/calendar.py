@@ -1,4 +1,4 @@
-"""calendar.kinboard_family — the household's calendar, in Home Assistant.
+"""calendar.tiedenwerk_family — the household's calendar, in Home Assistant.
 
 Unlike the sensors, this entity is **not** served from the coordinator's
 polled summary. A CalendarEntity is asked for arbitrary windows — Home
@@ -7,7 +7,7 @@ and the summary only ever describes now. So `async_get_events` calls the
 server directly for the window it was given.
 
 The one value that *is* taken from the coordinator is `event`, the current or
-next appointment, because that is exactly what `sensor.kinboard_next_family_event`
+next appointment, because that is exactly what `sensor.tiedenwerk_next_family_event`
 already polls for. Fetching it twice would double the request rate for the same
 answer.
 """
@@ -22,18 +22,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from . import KinboardConfigEntry
-from .api import KinboardError
+from . import TiedenwerkConfigEntry
+from .api import TiedenwerkError
 from .const import CALENDAR_FAMILY, SENSOR_NEXT_FAMILY_EVENT
-from .entity import KinboardEntity
+from .entity import TiedenwerkEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KinboardConfigEntry,
+    entry: TiedenwerkConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    async_add_entities([KinboardFamilyCalendar(entry.runtime_data)])
+    async_add_entities([TiedenwerkFamilyCalendar(entry.runtime_data)])
 
 
 def _parse(value: Any) -> datetime | None:
@@ -79,7 +79,7 @@ def _to_calendar_event(row: dict[str, Any]) -> CalendarEvent | None:
     )
 
 
-class KinboardFamilyCalendar(KinboardEntity, CalendarEntity):
+class TiedenwerkFamilyCalendar(TiedenwerkEntity, CalendarEntity):
     """The consolidated family calendar."""
 
     def __init__(self, coordinator) -> None:
@@ -87,7 +87,7 @@ class KinboardFamilyCalendar(KinboardEntity, CalendarEntity):
 
     @property
     def available(self) -> bool:
-        # KinboardEntity gates on the key being present in the summary, which
+        # TiedenwerkEntity gates on the key being present in the summary, which
         # this entity does not use. Availability is simply whether the last
         # poll succeeded.
         return self.coordinator.last_update_success
@@ -123,7 +123,7 @@ class KinboardFamilyCalendar(KinboardEntity, CalendarEntity):
             rows = await self.coordinator.client.async_get_calendar_events(
                 start_date, end_date
             )
-        except KinboardError:
+        except TiedenwerkError:
             # Returning [] would render as "nothing on" for that window, which
             # is indistinguishable from an empty calendar. Raising lets Home
             # Assistant report the failure as a failure.
