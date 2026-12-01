@@ -1,4 +1,4 @@
-"""Sensors Kinboard publishes into Home Assistant (RFC-001 section 5.1)."""
+"""Sensors Tiedenwerk publishes into Home Assistant (RFC-001 section 5.1)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from homeassistant.components.sensor import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import KinboardConfigEntry
+from . import TiedenwerkConfigEntry
 from .const import (
     SENSOR_BIRTHDAYS_UPCOMING,
     SENSOR_CREATURE_STAGE_PREFIX,
@@ -33,11 +33,11 @@ from .const import (
     SENSOR_SHOPPING_ITEMS,
     SENSOR_TASKS_DUE,
 )
-from .entity import KinboardEntity
+from .entity import TiedenwerkEntity
 
 
 @dataclass(frozen=True, kw_only=True)
-class KinboardSensorDescription(SensorEntityDescription):
+class TiedenwerkSensorDescription(SensorEntityDescription):
     """Adds which sub-keys of the summary become attributes.
 
     Attributes are listed explicitly rather than passing the whole object
@@ -49,8 +49,8 @@ class KinboardSensorDescription(SensorEntityDescription):
     attribute_keys: tuple[str, ...] = ()
 
 
-SENSORS: tuple[KinboardSensorDescription, ...] = (
-    KinboardSensorDescription(
+SENSORS: tuple[TiedenwerkSensorDescription, ...] = (
+    TiedenwerkSensorDescription(
         key=SENSOR_NEXT_FAMILY_EVENT,
         # These are the API's own field names, not the words a person would
         # pick. They were once `start` and `person`; the server sends
@@ -60,25 +60,25 @@ SENSORS: tuple[KinboardSensorDescription, ...] = (
         # now makes that mismatch a test failure.
         attribute_keys=("title", "start_at", "person_id", "location", "minutes_remaining"),
     ),
-    KinboardSensorDescription(key=SENSOR_EVENTS_TODAY, attribute_keys=("events",)),
-    KinboardSensorDescription(key=SENSOR_SHOPPING_ITEMS),
-    KinboardSensorDescription(key=SENSOR_MEAL_TODAY, attribute_keys=("meal", "recipe_id")),
-    KinboardSensorDescription(key=SENSOR_TASKS_DUE, attribute_keys=("open", "overdue")),
-    KinboardSensorDescription(
+    TiedenwerkSensorDescription(key=SENSOR_EVENTS_TODAY, attribute_keys=("events",)),
+    TiedenwerkSensorDescription(key=SENSOR_SHOPPING_ITEMS),
+    TiedenwerkSensorDescription(key=SENSOR_MEAL_TODAY, attribute_keys=("meal", "recipe_id")),
+    TiedenwerkSensorDescription(key=SENSOR_TASKS_DUE, attribute_keys=("open", "overdue")),
+    TiedenwerkSensorDescription(
         key=SENSOR_SCHOOL_TOMORROW, attribute_keys=("children", "count", "first_lesson")
     ),
-    KinboardSensorDescription(
+    TiedenwerkSensorDescription(
         # `date` matters as much as the countdown: "in 12 days" is the nudge,
         # the date is what you put in a calendar.
         key=SENSOR_BIRTHDAYS_UPCOMING,
         attribute_keys=("name", "days_remaining", "date", "born_on"),
     ),
-    KinboardSensorDescription(key=SENSOR_DISPLAY_MODE),
+    TiedenwerkSensorDescription(key=SENSOR_DISPLAY_MODE),
     # Its own sensor rather than an attribute of tasks_due, so "something is
     # overdue" is a trigger rather than a template.
-    KinboardSensorDescription(key=SENSOR_TASKS_OVERDUE),
-    KinboardSensorDescription(key=SENSOR_MEAL_TOMORROW, attribute_keys=("meal", "recipe_id")),
-    KinboardSensorDescription(
+    TiedenwerkSensorDescription(key=SENSOR_TASKS_OVERDUE),
+    TiedenwerkSensorDescription(key=SENSOR_MEAL_TOMORROW, attribute_keys=("meal", "recipe_id")),
+    TiedenwerkSensorDescription(
         # The state is which bin, because that is what somebody standing in the
         # hall at 22:00 needs to know. `days_until` is what an automation
         # triggers on, and `upcoming` lets one look further than tomorrow.
@@ -89,10 +89,10 @@ SENSORS: tuple[KinboardSensorDescription, ...] = (
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: KinboardConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: TiedenwerkConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    entities: list[SensorEntity] = [KinboardSensor(coordinator, d) for d in SENSORS]
+    entities: list[SensorEntity] = [TiedenwerkSensor(coordinator, d) for d in SENSORS]
 
     # One pocket-money sensor per child. Created from the first poll rather
     # than a fixed list, because how many children a family has is not
@@ -100,7 +100,7 @@ async def async_setup_entry(
     # after a restart — acceptable for something that changes about once.
     for purse in (coordinator.data or {}).get(SENSOR_POCKET_MONEY_PREFIX) or []:
         if isinstance(purse, dict) and purse.get("person_id"):
-            entities.append(KinboardPocketMoney(coordinator, purse["person_id"], purse.get("name") or "?"))
+            entities.append(TiedenwerkPocketMoney(coordinator, purse["person_id"], purse.get("name") or "?"))
 
     # One per active saving goal. Keyed on person + goal name rather than an
     # id, because the summary carries no goal id — and the pair is what makes
@@ -108,15 +108,15 @@ async def async_setup_entry(
     for goal in (coordinator.data or {}).get(SENSOR_SAVING_GOALS) or []:
         if isinstance(goal, dict) and goal.get("name"):
             entities.append(
-                KinboardSavingGoal(coordinator, str(goal.get("person") or "?"), str(goal["name"]))
+                TiedenwerkSavingGoal(coordinator, str(goal.get("person") or "?"), str(goal["name"]))
             )
 
     # Points, creatures and rewards: one points and one creature sensor per
     # child with a creature, and the family's waiting requests -- created
-    # once Kinboard has answered GET /rewards, not before: an older Kinboard
+    # once Tiedenwerk has answered GET /rewards, not before: an older Tiedenwerk
     # has none of it, and then none of these entities exist rather than
     # sitting unavailable forever. Checked again after every poll, so a first
-    # read that failed, a Kinboard updated to one with rewards, or a child
+    # read that failed, a Tiedenwerk updated to one with rewards, or a child
     # given a creature later all get their sensors without a reload.
     added: set[str] = set()
 
@@ -132,11 +132,11 @@ async def async_setup_entry(
                 continue
             added.add(person_id)
             name = child.get("name") if isinstance(child.get("name"), str) else "?"
-            new.append(KinboardPoints(coordinator, person_id, name))
-            new.append(KinboardCreatureStage(coordinator, person_id, name))
+            new.append(TiedenwerkPoints(coordinator, person_id, name))
+            new.append(TiedenwerkCreatureStage(coordinator, person_id, name))
         if SENSOR_REWARD_REQUESTS not in added:
             added.add(SENSOR_REWARD_REQUESTS)
-            new.append(KinboardRewardRequests(coordinator))
+            new.append(TiedenwerkRewardRequests(coordinator))
         return new
 
     async_add_entities([*entities, *new_reward_entities()])
@@ -149,7 +149,7 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(add_reward_entities_when_they_arrive))
 
 
-class KinboardPocketMoney(KinboardEntity, SensorEntity):
+class TiedenwerkPocketMoney(TiedenwerkEntity, SensorEntity):
     """One child's pocket money balance."""
 
     # Monetary is what a balance is, and it is also what lets the
@@ -188,7 +188,7 @@ class KinboardPocketMoney(KinboardEntity, SensorEntity):
         return row.get("currency") if row else None
 
 
-class KinboardSavingGoal(KinboardEntity, SensorEntity):
+class TiedenwerkSavingGoal(TiedenwerkEntity, SensorEntity):
     """How far one child is towards one goal, as a percentage."""
 
     _attr_native_unit_of_measurement = "%"
@@ -229,12 +229,12 @@ class KinboardSavingGoal(KinboardEntity, SensorEntity):
         return {k: row.get(k) for k in ("saved", "target", "currency", "person") if k in row}
 
 
-class KinboardSensor(KinboardEntity, SensorEntity):
+class TiedenwerkSensor(TiedenwerkEntity, SensorEntity):
     """One value from the family summary."""
 
-    entity_description: KinboardSensorDescription
+    entity_description: TiedenwerkSensorDescription
 
-    def __init__(self, coordinator, description: KinboardSensorDescription) -> None:
+    def __init__(self, coordinator, description: TiedenwerkSensorDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
 
@@ -277,7 +277,7 @@ def _child_row(coordinator, person_id: str) -> dict[str, Any] | None:
     return None
 
 
-class _KinboardChildRewardsSensor(KinboardEntity, SensorEntity):
+class _TiedenwerkChildRewardsSensor(TiedenwerkEntity, SensorEntity):
     """A sensor about one child, read from GET /rewards."""
 
     def __init__(self, coordinator, prefix: str, person_id: str) -> None:
@@ -296,7 +296,7 @@ class _KinboardChildRewardsSensor(KinboardEntity, SensorEntity):
         return self.coordinator.last_update_success and self._row() is not None
 
 
-class KinboardPoints(_KinboardChildRewardsSensor):
+class TiedenwerkPoints(_TiedenwerkChildRewardsSensor):
     """One child's points to spend.
 
     The state is the balance, what the child can spend; the attributes say
@@ -338,12 +338,12 @@ class KinboardPoints(_KinboardChildRewardsSensor):
         return attributes
 
 
-class KinboardCreatureStage(_KinboardChildRewardsSensor):
+class TiedenwerkCreatureStage(_TiedenwerkChildRewardsSensor):
     """The stage one child's creature has reached, by its name.
 
     The state is the stage's name as the screens show it ("Hatchling"),
     because a wall card reads better than "2". The creature's own name, the
-    one the child gave it, is not here: Kinboard never sends it.
+    one the child gave it, is not here: Tiedenwerk never sends it.
     """
 
     _attr_icon = "mdi:egg-easter"
@@ -375,7 +375,7 @@ class KinboardCreatureStage(_KinboardChildRewardsSensor):
         }
 
 
-class KinboardRewardRequests(KinboardEntity, SensorEntity):
+class TiedenwerkRewardRequests(TiedenwerkEntity, SensorEntity):
     """How many reward requests wait for a parent, and which.
 
     The state is the count, which is what an automation triggers on ("above

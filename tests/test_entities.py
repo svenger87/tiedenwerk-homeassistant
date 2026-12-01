@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.kinboard.const import DOMAIN, TODO_LISTS
+from custom_components.tiedenwerk.const import DOMAIN, TODO_LISTS
 
 from .conftest import FAMILY_ID
 

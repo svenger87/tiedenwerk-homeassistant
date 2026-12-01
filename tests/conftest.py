@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.kinboard.const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
+from custom_components.tiedenwerk.const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
 
 FAMILY_ID = "11111111-2222-3333-4444-555555555555"
 
@@ -148,9 +148,9 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 
 @pytest.fixture
 def mock_client() -> AsyncMock:
-    """A stand-in for KinboardClient with every call stubbed."""
+    """A stand-in for TiedenwerkClient with every call stubbed."""
     client = AsyncMock()
-    client.base_url = "http://kinboard.test"
+    client.base_url = "http://tiedenwerk.test"
     client.async_get_info.return_value = INFO
     client.async_get_summary.return_value = SUMMARY
     client.async_get_events.return_value = {"events": [], "has_more": False}
@@ -158,7 +158,7 @@ def mock_client() -> AsyncMock:
     client.async_get_list.return_value = []
     # No doorbells unless a test gives some: the watcher then listens to nothing.
     client.async_get_cameras.return_value = []
-    # A Kinboard with points and rewards, unless a test says it is older.
+    # A Tiedenwerk with points and rewards, unless a test says it is older.
     client.async_get_rewards.return_value = REWARDS
     return client
 
@@ -169,7 +169,7 @@ def config_entry() -> MockConfigEntry:
         domain=DOMAIN,
         title="Testfamilie",
         unique_id=FAMILY_ID,
-        data={CONF_BASE_URL: "http://kinboard.test", CONF_TOKEN: "kbi_test"},
+        data={CONF_BASE_URL: "http://tiedenwerk.test", CONF_TOKEN: "kbi_test"},
     )
 
 
@@ -178,7 +178,7 @@ async def setup_integration(hass, config_entry, mock_client):
     """A fully set-up entry with the client mocked out."""
     config_entry.add_to_hass(hass)
     with patch(
-        "custom_components.kinboard.KinboardClient", return_value=mock_client
+        "custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client
     ):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()

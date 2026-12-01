@@ -6,14 +6,16 @@
        to be the one that reads on a dark background. logo.png is dark ink on
        transparency: correct on GitHub in light mode, invisible in HACS. -->
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/svenger87/tiedenwerk-homeassistant/main/custom_components/kinboard/brand/logo.png">
-    <img src="https://raw.githubusercontent.com/svenger87/tiedenwerk-homeassistant/main/custom_components/kinboard/brand/dark_logo.png" alt="Tiedenwerk for Home Assistant" width="420">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/svenger87/tiedenwerk-homeassistant/main/custom_components/tiedenwerk/brand/logo.png">
+    <img src="https://raw.githubusercontent.com/svenger87/tiedenwerk-homeassistant/main/custom_components/tiedenwerk/brand/dark_logo.png" alt="Tiedenwerk for Home Assistant" width="420">
   </picture>
 </p>
 
 <p align="center">
   Connects <a href="https://github.com/svenger87/tiedenwerk">Tiedenwerk</a> — a self-hosted family dashboard — to Home Assistant.
 </p>
+
+<p align="center"><sub>Tiedenwerk was called Kinboard until December 2026.</sub></p>
 
 <p align="center">
   <!-- Absolute URL for the same reason as the logo above. The banner is dark,
@@ -35,13 +37,13 @@ Home Assistant gains what the family has on today, the family calendar, and the 
       to: "on"
   conditions:
     - condition: numeric_state
-      entity_id: sensor.kinboard_next_birthday
+      entity_id: sensor.tiedenwerk_next_birthday
       attribute: days_remaining
       below: 1
   actions:
     - action: tts.speak
       data:
-        message: "It's {{ states('sensor.kinboard_next_birthday') }}'s birthday today."
+        message: "It's {{ states('sensor.tiedenwerk_next_birthday') }}'s birthday today."
 ```
 
 Eleven more, ready to paste, in **[`examples/`](https://github.com/svenger87/tiedenwerk-homeassistant/tree/main/examples)** — each one loaded
@@ -62,7 +64,7 @@ Then **Settings → Devices & Services → Add Integration → Tiedenwerk**, and
 
 | | |
 |---|---|
-| **Address** | the URL Home Assistant can reach Tiedenwerk on — `http://kinboard.local:3000`, not `localhost` |
+| **Address** | the URL Home Assistant can reach Tiedenwerk on — `http://tiedenwerk.local:3000`, not `localhost` |
 | **Token** | created in Tiedenwerk under **Settings → Integrations** |
 
 The token is shown once and stored only as a fingerprint. If you lose it, make another; if you suspect it, revoke it — each token is revoked on its own without disturbing the others.
@@ -75,71 +77,79 @@ Tick only what the integration needs. Nothing is granted by default, and **no pe
 |---|---|
 | `family:read` | every sensor, and the calendar — the minimum |
 | `events:read` | the events on the Home Assistant bus |
-| `shopping:write` | the shopping to-do list, `kinboard.add_shopping_item` |
-| `tasks:write` | the task to-do list, `kinboard.create_task`, `kinboard.add_pocket_money`, `kinboard.dismiss_attention` |
-| `notes:write` | `kinboard.create_note` |
-| `announcements:write` | `kinboard.show_camera` and [doorbells](#doorbells) — shown in Tiedenwerk as *send messages* |
-| `pocket_money:write` | `kinboard.request_reward` — it only asks; a parent approves on Tiedenwerk with the PIN |
+| `shopping:write` | the shopping to-do list, `tiedenwerk.add_shopping_item` |
+| `tasks:write` | the task to-do list, `tiedenwerk.create_task`, `tiedenwerk.add_pocket_money`, `tiedenwerk.dismiss_attention` |
+| `notes:write` | `tiedenwerk.create_note` |
+| `announcements:write` | `tiedenwerk.show_camera` and [doorbells](#doorbells) — shown in Tiedenwerk as *send messages* |
+| `pocket_money:write` | `tiedenwerk.request_reward` — it only asks; a parent approves on Tiedenwerk with the PIN |
 
 A call made without the matching scope fails with a message that says so, rather than a bare `403`.
 
-## What you get
+### Coming from Kinboard
 
-> **Why everything here still says `kinboard`.** Tiedenwerk was called Kinboard until December 2026. Entity ids (`sensor.kinboard_…`), service names (`kinboard.add_shopping_item`, …) and the integration's domain keep the old name on purpose: automations, scripts and dashboards refer to them, and Home Assistant would treat renamed entities as new ones, leaving every existing reference pointing at nothing. New installs get the same ids, so the examples here work everywhere.
+Version 2.0 is the same integration under Tiedenwerk's name, and the names in Home Assistant follow: `sensor.kinboard_next_birthday` becomes `sensor.tiedenwerk_next_birthday`, the action `kinboard.add_shopping_item` becomes `tiedenwerk.add_shopping_item`, and the event `kinboard_task_completed` becomes `tiedenwerk_task_completed`. The same goes for every other entity, action and event.
+
+1. Update in HACS and restart Home Assistant. Until the next step the old integration keeps running as before.
+2. **Settings → Devices & services → Add integration → Tiedenwerk**, then **Take over the Kinboard setup**. One click takes over every family: the address and token, your entities with their history, names, areas and settings. The old integration and its folder are removed.
+3. **Settings → Repairs** lists every entity id that changed and each automation, script and dashboard that still uses an old name. Change `kinboard` to `tiedenwerk` there. Template sensors, Node-RED and other add-ons are not checked, so search those yourself.
+
+If you choose a different address and token for a family you had set up before, that family is taken over all the same.
+
+## What you get
 
 ### Sensors
 
 | Entity | Shows | Also carries |
 |---|---|---|
-| `sensor.kinboard_next_family_event` | the next appointment's title | `start_at`, `location`, `person_id`, `minutes_remaining` |
-| `sensor.kinboard_events_today` | how many events today | the list of them |
-| `sensor.kinboard_next_birthday` | **whose** birthday is next | `days_remaining`, `date` |
-| `sensor.kinboard_school_tomorrow` | **which children** have school | `children`, `count`, `first_lesson` |
-| `sensor.kinboard_shopping_items` | open items | |
-| `sensor.kinboard_tasks_due` | open tasks | open, overdue |
-| `sensor.kinboard_tasks_overdue` | overdue tasks | |
-| `sensor.kinboard_meal_today` | what's for dinner | recipe reference |
-| `sensor.kinboard_meal_tomorrow` | tomorrow's dinner | recipe reference |
-| `sensor.kinboard_next_waste_collection` | **which bin** goes out next | `type`, `date`, `days_until`, the next few |
-| `sensor.kinboard_<child>_pocket_money` | one per child, their balance | currency as the unit |
-| `sensor.kinboard_<child>_<goal>` | one per active saving goal, as a percentage | `saved`, `target`, `currency` |
-| `sensor.kinboard_<child>_points` | one per child with a creature, their points to spend | `earned`, `owed`, `pending`, `available`, `purchased` (with Tiedenwerk's shop), `next_stage_threshold`, `next_stage_unit` |
-| `sensor.kinboard_<child>_creature` | the stage their creature has reached, by name ("Hatchling") | `species`, `stage` (1–8), `grows_with`, `next_stage` |
-| `sensor.kinboard_reward_requests` | how many reward requests wait for a parent | `requests` (child, reward, cost, when — at most twenty) |
-| `binary_sensor.kinboard_attention_required` | whether the board has something outstanding | `count`, `top` (its title), `top_key`, `items` (key and title, at most ten) |
-| `sensor.kinboard_display_mode` | which part of the day it is | `morning` · `afternoon` · `evening` · `quiet` |
+| `sensor.tiedenwerk_next_family_event` | the next appointment's title | `start_at`, `location`, `person_id`, `minutes_remaining` |
+| `sensor.tiedenwerk_events_today` | how many events today | the list of them |
+| `sensor.tiedenwerk_next_birthday` | **whose** birthday is next | `days_remaining`, `date` |
+| `sensor.tiedenwerk_school_tomorrow` | **which children** have school | `children`, `count`, `first_lesson` |
+| `sensor.tiedenwerk_shopping_items` | open items | |
+| `sensor.tiedenwerk_tasks_due` | open tasks | open, overdue |
+| `sensor.tiedenwerk_tasks_overdue` | overdue tasks | |
+| `sensor.tiedenwerk_meal_today` | what's for dinner | recipe reference |
+| `sensor.tiedenwerk_meal_tomorrow` | tomorrow's dinner | recipe reference |
+| `sensor.tiedenwerk_next_waste_collection` | **which bin** goes out next | `type`, `date`, `days_until`, the next few |
+| `sensor.tiedenwerk_<child>_pocket_money` | one per child, their balance | currency as the unit |
+| `sensor.tiedenwerk_<child>_<goal>` | one per active saving goal, as a percentage | `saved`, `target`, `currency` |
+| `sensor.tiedenwerk_<child>_points` | one per child with a creature, their points to spend | `earned`, `owed`, `pending`, `available`, `purchased` (with Tiedenwerk's shop), `next_stage_threshold`, `next_stage_unit` |
+| `sensor.tiedenwerk_<child>_creature` | the stage their creature has reached, by name ("Hatchling") | `species`, `stage` (1–8), `grows_with`, `next_stage` |
+| `sensor.tiedenwerk_reward_requests` | how many reward requests wait for a parent | `requests` (child, reward, cost, when — at most twenty) |
+| `binary_sensor.tiedenwerk_attention_required` | whether the board has something outstanding | `count`, `top` (its title), `top_key`, `items` (key and title, at most ten) |
+| `sensor.tiedenwerk_display_mode` | which part of the day it is | `morning` · `afternoon` · `evening` · `quiet` |
 
 The state is deliberately the **human answer**, not a count — Home Assistant shows the state on a card and hides attributes, so "Next birthday: 0" told nobody it was Nora's. The counts are still there as attributes.
 
-Entity ids do **not** contain your family name. The device is still called Kinboard, its name from before Tiedenwerk, so that `sensor.kinboard_next_birthday` means the same thing on every install and an example automation can be copied verbatim; your family name is on the device instead. A second family in one household gets the usual `_2` suffix.
+Entity ids do **not** contain your family name. The device is called Tiedenwerk, not after your family, so that `sensor.tiedenwerk_next_birthday` means the same thing on every install and an example automation can be copied verbatim; your family name is on the device instead. A second family in one household gets the usual `_2` suffix.
 
 ### Calendar
 
-`calendar.kinboard_family_calendar` — the household's calendar, including events that merely *overlap* the window you're looking at, so a week's holiday shows on every day of it rather than only its first.
+`calendar.tiedenwerk_family_calendar` — the household's calendar, including events that merely *overlap* the window you're looking at, so a week's holiday shows on every day of it rather than only its first.
 
 ### To-do lists
 
-`todo.kinboard_shopping_list` and `todo.kinboard_tasks` — real to-do entities. Tick an item in Home Assistant and it ticks in Tiedenwerk; add one in Tiedenwerk and it appears here.
+`todo.tiedenwerk_shopping_list` and `todo.tiedenwerk_tasks` — real to-do entities. Tick an item in Home Assistant and it ticks in Tiedenwerk; add one in Tiedenwerk and it appears here.
 
 Each list keeps **Tiedenwerk's own meaning** for deletion rather than inventing a third: a deleted task goes to Tiedenwerk's recycle bin and can be restored, a deleted shopping item is gone, because the shopping list deletes on one tap by design and has Undo in the app.
 
 ### Services
 
-`kinboard.add_shopping_item` · `create_task` · `create_note` · `add_pocket_money` · `dismiss_attention` · `refresh_integration` · `show_camera` · `request_reward`.
+`tiedenwerk.add_shopping_item` · `create_task` · `create_note` · `add_pocket_money` · `dismiss_attention` · `refresh_integration` · `show_camera` · `request_reward`.
 
 Each service shows its fields with a description under **Developer tools → Actions**.
 
 **`add_pocket_money`** — pick the child with `entity_id`, their pocket money sensor; the picker lists only those sensors. Automations that already know the child's Tiedenwerk `person_id` can pass that instead. Give exactly one of the two. `amount` is in currency units — `2.50` means €2.50, negative takes money away — and `reason` shows up in the child's history. It follows Tiedenwerk's own deposit path, so the balance moves and the child's avatar tier is credited, not just a transaction row.
 
 ```yaml
-action: kinboard.add_pocket_money
+action: tiedenwerk.add_pocket_money
 data:
-  entity_id: sensor.kinboard_mia_pocket_money
+  entity_id: sensor.tiedenwerk_mia_pocket_money
   amount: 2.50
   reason: Rasen gemäht
 ```
 
-**`dismiss_attention`** — with no `attention_id` it dismisses the item on top, the one `binary_sensor.kinboard_attention_required` names in `top` and `top_key`. To dismiss a specific one, pass its key from the sensor's `items`. If nothing is outstanding the call says so rather than silently doing nothing.
+**`dismiss_attention`** — with no `attention_id` it dismisses the item on top, the one `binary_sensor.tiedenwerk_attention_required` names in `top` and `top_key`. To dismiss a specific one, pass its key from the sensor's `items`. If nothing is outstanding the call says so rather than silently doing nothing.
 
 ```yaml
 # A button by the door says "seen it" to whatever the board is showing.
@@ -148,10 +158,10 @@ triggers:
     entity_id: input_button.gesehen
 conditions:
   - condition: state
-    entity_id: binary_sensor.kinboard_attention_required
+    entity_id: binary_sensor.tiedenwerk_attention_required
     state: "on"
 actions:
-  - action: kinboard.dismiss_attention
+  - action: tiedenwerk.dismiss_attention
 ```
 
 Both need **Tiedenwerk 1.13.0-rc.1 or newer**, the first release with the fix for [svenger87/tiedenwerk#309](https://github.com/svenger87/tiedenwerk/issues/309). Earlier versions read different field names and refuse every call from Home Assistant; the error now says that it is Tiedenwerk that needs updating. The attention sensor's `top_key` and `items` likewise appear only once Tiedenwerk sends them — an older one gives you `count` and `top`.
@@ -160,7 +170,7 @@ Both need **Tiedenwerk 1.13.0-rc.1 or newer**, the first release with the fix fo
 
 ```yaml
 # Someone in the garden at night: show it in the kitchen for half a minute.
-action: kinboard.show_camera
+action: tiedenwerk.show_camera
 data:
   camera: Garden
   duration: 30
@@ -179,7 +189,7 @@ The name a child gave their creature, and how they dressed it, stay on Tiedenwer
 
 ```yaml
 # The homework button: Mia asks for her Minecraft hour; a parent decides.
-action: kinboard.request_reward
+action: tiedenwerk.request_reward
 data:
   child: Mia
   reward: An hour of Minecraft
@@ -207,7 +217,7 @@ If the token lacks `announcements:write`, the first ring says so under **Setting
 
 Fired on the Home Assistant bus, so an automation can trigger on `platform: event`:
 
-`kinboard_task_completed` · `kinboard_shopping_item_added` · `kinboard_family_event_created` · `kinboard_device_joined` · `kinboard_saving_goal_reached` · `kinboard_context_changed`
+`tiedenwerk_task_completed` · `tiedenwerk_shopping_item_added` · `tiedenwerk_family_event_created` · `tiedenwerk_device_joined` · `tiedenwerk_saving_goal_reached` · `tiedenwerk_context_changed`
 
 These come from **database triggers in Tiedenwerk**, not from its API layer — so a task ticked on the kitchen tablet fires one exactly as an API call does. Most of Tiedenwerk's screens write straight to the database, and events raised in the API layer would have missed nearly all of them.
 
@@ -229,14 +239,14 @@ A brief *"could not verify the token — try again"* is Tiedenwerk restarting, n
 Every Tiedenwerk response also carries a short reference, repeated on every log line for that request:
 
 ```bash
-docker logs kinboard-webapp 2>&1 | grep <reference>
+docker logs tiedenwerk-webapp 2>&1 | grep <reference>
 ```
 
 **Diagnostics** (⋮ on the integration → Download diagnostics) reports shapes and counts, never your family's data — no names, no titles, no token. It does list which doorbell entity shows which camera id, the first thing to check when a doorbell does nothing.
 
 ## Contributing
 
-The entity, service and event names are a published contract, frozen in [`const.py`](https://github.com/svenger87/tiedenwerk-homeassistant/tree/main/custom_components/kinboard/const.py) and mirrored by Tiedenwerk's OpenAPI spec, which is checked against its implementation on every CI run. Add freely; never repurpose a name that exists — somebody's automation depends on it.
+The entity, service and event names are a published contract, frozen in [`const.py`](https://github.com/svenger87/tiedenwerk-homeassistant/tree/main/custom_components/tiedenwerk/const.py) and mirrored by Tiedenwerk's OpenAPI spec, which is checked against its implementation on every CI run. Add freely; never repurpose a name that exists — somebody's automation depends on it.
 
 ## Licence
 

@@ -12,23 +12,23 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.kinboard.api import (
-    KinboardAuthError,
-    KinboardConnectionError,
-    KinboardVersionError,
+from custom_components.tiedenwerk.api import (
+    TiedenwerkAuthError,
+    TiedenwerkConnectionError,
+    TiedenwerkVersionError,
 )
-from custom_components.kinboard.const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
+from custom_components.tiedenwerk.const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
 
 from .conftest import FAMILY_ID, INFO
 
-USER_INPUT = {CONF_BASE_URL: "http://kinboard.test", CONF_TOKEN: "kbi_test"}
+USER_INPUT = {CONF_BASE_URL: "http://tiedenwerk.test", CONF_TOKEN: "kbi_test"}
 
 
 def _patch_info(**kwargs):
     """Patch the client the config flow builds, not the one __init__ builds."""
     client = AsyncMock()
     client.async_get_info = AsyncMock(**kwargs)
-    return patch("custom_components.kinboard.config_flow.KinboardClient", return_value=client)
+    return patch("custom_components.tiedenwerk.config_flow.TiedenwerkClient", return_value=client)
 
 
 async def _submit(hass, **kwargs):
@@ -42,7 +42,7 @@ async def _submit(hass, **kwargs):
 
 
 async def test_happy_path_creates_one_entry_per_family(hass):
-    with patch("custom_components.kinboard.async_setup_entry", return_value=True):
+    with patch("custom_components.tiedenwerk.async_setup_entry", return_value=True):
         result = await _submit(hass, return_value=INFO)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Testfamilie"
@@ -54,7 +54,7 @@ async def test_happy_path_creates_one_entry_per_family(hass):
 async def test_a_family_without_a_name_is_titled_tiedenwerk(hass):
     """The fallback title is only ever given to a new entry; an existing one
     keeps the title it was created with. Entity ids do not come from it."""
-    with patch("custom_components.kinboard.async_setup_entry", return_value=True):
+    with patch("custom_components.tiedenwerk.async_setup_entry", return_value=True):
         result = await _submit(hass, return_value={**INFO, "family_name": None})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Tiedenwerk"
@@ -76,7 +76,7 @@ async def test_a_family_without_a_name_is_titled_tiedenwerk(hass):
     ],
 )
 async def test_version_gate(hass, version, accepted):
-    with patch("custom_components.kinboard.async_setup_entry", return_value=True):
+    with patch("custom_components.tiedenwerk.async_setup_entry", return_value=True):
         result = await _submit(hass, return_value={**INFO, "version": version})
     if accepted:
         assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -87,9 +87,9 @@ async def test_version_gate(hass, version, accepted):
 @pytest.mark.parametrize(
     ("error", "expected"),
     [
-        (KinboardAuthError("nope"), "invalid_auth"),
-        (KinboardConnectionError("down"), "cannot_connect"),
-        (KinboardVersionError("old"), "unsupported_version"),
+        (TiedenwerkAuthError("nope"), "invalid_auth"),
+        (TiedenwerkConnectionError("down"), "cannot_connect"),
+        (TiedenwerkVersionError("old"), "unsupported_version"),
         (RuntimeError("boom"), "unknown"),
     ],
 )
@@ -107,7 +107,7 @@ async def test_a_token_that_cannot_read_is_refused_up_front(hass):
 
 async def test_write_scopes_are_optional(hass):
     """Publishing entities into HA without granting any write is legitimate."""
-    with patch("custom_components.kinboard.async_setup_entry", return_value=True):
+    with patch("custom_components.tiedenwerk.async_setup_entry", return_value=True):
         result = await _submit(hass, return_value={**INFO, "scopes": ["family:read"]})
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
@@ -120,7 +120,7 @@ async def test_the_same_family_cannot_be_added_twice(hass, config_entry):
 
 
 async def test_reconfigure_changes_the_address_without_starting_again(hass, config_entry):
-    """Moving Kinboard to a new host must not cost the entity ids.
+    """Moving Tiedenwerk to a new host must not cost the entity ids.
 
     Without this flow the only route was delete-and-re-add, which mints new
     entity ids and silently breaks every automation that referenced the old
@@ -130,17 +130,17 @@ async def test_reconfigure_changes_the_address_without_starting_again(hass, conf
     config_entry.add_to_hass(hass)
 
     with _patch_info(return_value=INFO), patch(
-        "custom_components.kinboard.async_setup_entry", return_value=True
+        "custom_components.tiedenwerk.async_setup_entry", return_value=True
     ):
         result = await config_entry.start_reconfigure_flow(hass)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {CONF_BASE_URL: "http://kinboard.newhost:3000", CONF_TOKEN: "kbi_new"},
+            {CONF_BASE_URL: "http://tiedenwerk.newhost:3000", CONF_TOKEN: "kbi_new"},
         )
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
-    assert config_entry.data[CONF_BASE_URL] == "http://kinboard.newhost:3000"
+    assert config_entry.data[CONF_BASE_URL] == "http://tiedenwerk.newhost:3000"
     assert config_entry.data[CONF_TOKEN] == "kbi_new"
 
 
@@ -158,4 +158,4 @@ async def test_reconfigure_refuses_a_different_family(hass, config_entry):
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "wrong_family"
     # Untouched.
-    assert config_entry.data[CONF_BASE_URL] == "http://kinboard.test"
+    assert config_entry.data[CONF_BASE_URL] == "http://tiedenwerk.test"

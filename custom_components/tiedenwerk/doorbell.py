@@ -1,6 +1,6 @@
-"""When a doorbell rings, put its camera on Kinboard's wall displays.
+"""When a doorbell rings, put its camera on Tiedenwerk's wall displays.
 
-Which doorbell belongs to which camera is set in Kinboard, on the camera
+Which doorbell belongs to which camera is set in Tiedenwerk, on the camera
 (Settings → Cameras), and served by GET /cameras as `doorbell_entity_id`. This
 module reads that, listens to exactly those entities, and calls show_camera
 when one of them rings. Nothing to configure on the Home Assistant side.
@@ -36,12 +36,12 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.util import dt as dt_util
 
 from .api import (
-    KinboardAuthError,
-    KinboardClient,
-    KinboardError,
-    KinboardRateLimitError,
-    KinboardRequestError,
-    KinboardVersionError,
+    TiedenwerkAuthError,
+    TiedenwerkClient,
+    TiedenwerkError,
+    TiedenwerkRateLimitError,
+    TiedenwerkRequestError,
+    TiedenwerkVersionError,
 )
 from .const import (
     DOMAIN,
@@ -114,9 +114,9 @@ def is_ring(old: State | None, new: State | None) -> bool:
 def build_mapping(cameras: list[dict[str, Any]]) -> dict[str, str]:
     """Doorbell entity id → the camera it shows.
 
-    One camera per bell. Kinboard shows one camera at a time per family, so a
+    One camera per bell. Tiedenwerk shows one camera at a time per family, so a
     bell named on two cameras would show the first and then the second over
-    it; the first in Kinboard's own order (Settings → Cameras) wins instead.
+    it; the first in Tiedenwerk's own order (Settings → Cameras) wins instead.
     """
     mapping: dict[str, str] = {}
     for camera in cameras:
@@ -125,7 +125,7 @@ def build_mapping(cameras: list[dict[str, Any]]) -> dict[str, str]:
             continue
         if not valid_entity_id(bell) or bell.split(".", 1)[0] not in DOORBELL_DOMAINS:
             _LOGGER.warning(
-                "Kinboard camera %s names %s as its doorbell, which is not a binary "
+                "Tiedenwerk camera %s names %s as its doorbell, which is not a binary "
                 "sensor, event, button or input button; it will not be watched",
                 camera.get("name"), bell,
             )
@@ -135,14 +135,14 @@ def build_mapping(cameras: list[dict[str, Any]]) -> dict[str, str]:
 
 
 class DoorbellWatcher:
-    """Watches the doorbells one Kinboard family has assigned to cameras."""
+    """Watches the doorbells one Tiedenwerk family has assigned to cameras."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: KinboardClient) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: TiedenwerkClient) -> None:
         self.hass = hass
         self.entry = entry
         self.client = client
         self.mapping: dict[str, str] = {}
-        # None until the first fetch answers; False when this Kinboard has no
+        # None until the first fetch answers; False when this Tiedenwerk has no
         # /cameras (older than 1.13.0-rc.6).
         self.supported: bool | None = None
         self._unsub_state: CALLBACK_TYPE | None = None
@@ -179,30 +179,30 @@ class DoorbellWatcher:
         """Re-read which doorbell shows which camera, and listen accordingly."""
         try:
             cameras = await self.client.async_get_cameras()
-        except KinboardVersionError:
-            # No /cameras: Kinboard before 1.13.0-rc.6. Not a fault — the
+        except TiedenwerkVersionError:
+            # No /cameras: Tiedenwerk before 1.13.0-rc.6. Not a fault — the
             # feature simply is not there — so it is said once, quietly.
             if not self._too_old_logged:
                 _LOGGER.info(
-                    "This Kinboard has no camera list (needs 1.13.0-rc.6 or newer); "
+                    "This Tiedenwerk has no camera list (needs 1.13.0-rc.6 or newer); "
                     "doorbells will not show cameras"
                 )
                 self._too_old_logged = True
             self.supported = False
             self._apply({})
             return
-        except KinboardError as err:
+        except TiedenwerkError as err:
             # Keep the mapping we have. A network blip must not unhook the
-            # doorbell; if Kinboard is down, the ring fails on its own anyway.
+            # doorbell; if Tiedenwerk is down, the ring fails on its own anyway.
             if not self._fetch_failing:
-                _LOGGER.warning("Could not read Kinboard's cameras, keeping the last list: %s", err)
+                _LOGGER.warning("Could not read Tiedenwerk's cameras, keeping the last list: %s", err)
                 self._fetch_failing = True
             else:
-                _LOGGER.debug("Could not read Kinboard's cameras: %s", err)
+                _LOGGER.debug("Could not read Tiedenwerk's cameras: %s", err)
             return
 
         if self._fetch_failing or self.supported is False:
-            _LOGGER.info("Kinboard's camera list is readable again")
+            _LOGGER.info("Tiedenwerk's camera list is readable again")
         self._fetch_failing = False
         self._too_old_logged = False
         self.supported = True
@@ -251,19 +251,19 @@ class DoorbellWatcher:
 
     async def _async_show(self, bell: str, camera: str) -> None:
         try:
-            # No duration: Kinboard's default (60 s) is the household's to
+            # No duration: Tiedenwerk's default (60 s) is the household's to
             # change there, not ours to override here.
             await self.client.async_show_camera(camera)
-        except KinboardAuthError as err:
+        except TiedenwerkAuthError as err:
             if err.status != 403:
                 # 401: the token itself is dead. The coordinator turns that
                 # into reauth within two polls; a second message here would
                 # only say the same thing less usefully.
-                _LOGGER.debug("Kinboard rejected the token while %s rang: %s", bell, err)
+                _LOGGER.debug("Tiedenwerk rejected the token while %s rang: %s", bell, err)
                 return
             if not self._forbidden_logged:
                 _LOGGER.warning(
-                    "%s rang, but Kinboard refused to show camera %s: the integration "
+                    "%s rang, but Tiedenwerk refused to show camera %s: the integration "
                     "token lacks announcements:write (\"send messages\")",
                     bell, camera,
                 )
@@ -279,20 +279,20 @@ class DoorbellWatcher:
                 translation_placeholders={"family": self.entry.title, "doorbell": bell},
             )
             return
-        except KinboardRateLimitError as err:
+        except TiedenwerkRateLimitError as err:
             _LOGGER.debug("%s rang, but show_camera is rate limited (retry after %ss)", bell, err.retry_after)
             return
-        except KinboardRequestError as err:
-            _LOGGER.warning("%s rang, but Kinboard would not show camera %s: %s", bell, camera, err)
+        except TiedenwerkRequestError as err:
+            _LOGGER.warning("%s rang, but Tiedenwerk would not show camera %s: %s", bell, camera, err)
             return
-        except KinboardVersionError:
-            _LOGGER.info("%s rang, but this Kinboard has no show_camera (needs 1.13.0-rc.6 or newer)", bell)
+        except TiedenwerkVersionError:
+            _LOGGER.info("%s rang, but this Tiedenwerk has no show_camera (needs 1.13.0-rc.6 or newer)", bell)
             return
-        except KinboardError as err:
-            _LOGGER.warning("%s rang, but Kinboard could not be reached to show camera %s: %s", bell, camera, err)
+        except TiedenwerkError as err:
+            _LOGGER.warning("%s rang, but Tiedenwerk could not be reached to show camera %s: %s", bell, camera, err)
             return
 
-        _LOGGER.debug("%s rang; Kinboard is showing camera %s", bell, camera)
+        _LOGGER.debug("%s rang; Tiedenwerk is showing camera %s", bell, camera)
         self._forbidden_logged = False
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 

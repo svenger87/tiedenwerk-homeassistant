@@ -24,11 +24,12 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import KinboardAuthError, KinboardClient, KinboardError, KinboardVersionError
+from .api import TiedenwerkAuthError, TiedenwerkClient, TiedenwerkError, TiedenwerkVersionError
 from .const import (
     DEFAULT_SCAN_INTERVAL_SECONDS,
     DOMAIN,
     KNOWN_EVENTS,
+    bus_event_type,
     STORAGE_KEY_CURSOR,
     STORAGE_VERSION,
 )
@@ -55,9 +56,9 @@ AUTH_FAILURES_BEFORE_REAUTH = 2
 # both the coordinator and a reload.
 AUTH_FAILURE_COUNTS = "auth_failure_counts"
 
-# How long an older Kinboard (no /rewards) goes unasked before the integration
+# How long an older Tiedenwerk (no /rewards) goes unasked before the integration
 # looks again. Not every poll -- a 404 a minute for a feature that is not
-# there -- and not never: a Kinboard updated in place gains the endpoint, and
+# there -- and not never: a Tiedenwerk updated in place gains the endpoint, and
 # the reward sensors then appear without a reload.
 REWARDS_RECHECK_SECONDS = 3600
 
@@ -67,11 +68,11 @@ def _monotonic() -> float:
     return time.monotonic()
 
 
-class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Keeps entity state fresh and forwards Kinboard events onto the bus."""
+class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Keeps entity state fresh and forwards Tiedenwerk events onto the bus."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, client: KinboardClient
+        self, hass: HomeAssistant, entry: ConfigEntry, client: TiedenwerkClient
     ) -> None:
         super().__init__(
             hass,
@@ -91,7 +92,7 @@ class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # poll. None until read, or while the last read failed. Kept apart
         # from `data`, which is the summary as the server sent it.
         self.rewards: dict[str, Any] | None = None
-        # None until the first answer; False when this Kinboard has no
+        # None until the first answer; False when this Tiedenwerk has no
         # /rewards (1.13.0-rc.14 or older): the feature is off, quietly, and
         # asked about again only every REWARDS_RECHECK_SECONDS.
         self.rewards_supported: bool | None = None
@@ -115,15 +116,15 @@ class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._load_cursor()
         try:
             summary = await self.client.async_get_summary()
-        except KinboardAuthError as err:
+        except TiedenwerkAuthError as err:
             # Reauth is a one-way door: Home Assistant stops polling entirely
             # and waits for somebody to re-enter a token. That is right for a
             # revoked token and badly wrong for a passing one.
             #
-            # It happened: Kinboard could not reach its database for a few
+            # It happened: Tiedenwerk could not reach its database for a few
             # seconds during a restart, answered 401 because "no such token"
             # and "cannot check" shared a code path, and the integration went
-            # dark until a human noticed. Kinboard answers 503 now, but this
+            # dark until a human noticed. Tiedenwerk answers 503 now, but this
             # side should not depend on the other side being careful.
             #
             # So a rejection has to persist. Two failed cycles is two minutes
@@ -134,7 +135,7 @@ class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if counts[self.entry.entry_id] >= AUTH_FAILURES_BEFORE_REAUTH:
                 raise ConfigEntryAuthFailed(str(err)) from err
             raise UpdateFailed(f"authentication rejected, retrying: {err}") from err
-        except KinboardError as err:
+        except TiedenwerkError as err:
             raise UpdateFailed(str(err)) from err
 
         # Got a good answer, so any earlier rejection was transient.
@@ -153,7 +154,7 @@ class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _refresh_rewards(self) -> None:
         """Read points, creatures and rewards; never fails the poll.
 
-        The summary is what every other entity needs, so a Kinboard without
+        The summary is what every other entity needs, so a Tiedenwerk without
         rewards, or one whose rewards cannot be read right now, must not make
         it fail. Too old: off, said once at info level, as the doorbells do.
         Anything else: the reward entities go unavailable until the next poll.
@@ -166,10 +167,10 @@ class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         try:
             self.rewards = await self.client.async_get_rewards()
-        except KinboardVersionError:
+        except TiedenwerkVersionError:
             if not self._rewards_too_old_logged:
                 _LOGGER.info(
-                    "This Kinboard has no points and rewards (needs a release newer than "
+                    "This Tiedenwerk has no points and rewards (needs a release newer than "
                     "1.13.0-rc.14); the points, creature and reward request sensors are off"
                 )
                 self._rewards_too_old_logged = True
@@ -177,21 +178,21 @@ class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._rewards_recheck_at = _monotonic() + REWARDS_RECHECK_SECONDS
             self.rewards = None
             return
-        except KinboardError as err:
+        except TiedenwerkError as err:
             if not self._rewards_failing:
-                _LOGGER.warning("Could not read Kinboard's points and rewards: %s", err)
+                _LOGGER.warning("Could not read Tiedenwerk's points and rewards: %s", err)
                 self._rewards_failing = True
             else:
-                _LOGGER.debug("Could not read Kinboard's points and rewards: %s", err)
+                _LOGGER.debug("Could not read Tiedenwerk's points and rewards: %s", err)
             self.rewards = None
             return
         if not isinstance(self.rewards, dict):
             self.rewards = None
             return
         if self._rewards_failing:
-            _LOGGER.info("Kinboard's points and rewards are readable again")
+            _LOGGER.info("Tiedenwerk's points and rewards are readable again")
         elif self.rewards_supported is False:
-            _LOGGER.info("This Kinboard now has points and rewards; adding their sensors")
+            _LOGGER.info("This Tiedenwerk now has points and rewards; adding their sensors")
         self._rewards_failing = False
         self._rewards_too_old_logged = False
         self._rewards_recheck_at = None
@@ -201,7 +202,7 @@ class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for _ in range(MAX_EVENT_PAGES_PER_CYCLE):
             try:
                 page = await self.client.async_get_events(after_id=self._cursor)
-            except KinboardError as err:
+            except TiedenwerkError as err:
                 # Not fatal: entity state is still good, and the cursor has not
                 # moved, so nothing is lost. Next cycle retries from the same point.
                 _LOGGER.debug("Event fetch failed, will retry from cursor %s: %s", self._cursor, err)
@@ -224,7 +225,7 @@ class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         highest = self._cursor
 
         for event in events:
-            event_type = event.get("event_type")
+            event_type = bus_event_type(event.get("event_type"))
             event_id = event.get("event_id")
 
             # Belt and braces against re-delivery. The server filters on
@@ -242,9 +243,9 @@ class KinboardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
 
             if event_type not in KNOWN_EVENTS:
-                # Forward-compatible: a newer Kinboard may emit events this
+                # Forward-compatible: a newer Tiedenwerk may emit events this
                 # version has never heard of. Ignoring them is correct; caring
-                # about them would make every Kinboard upgrade a breaking one.
+                # about them would make every Tiedenwerk upgrade a breaking one.
                 _LOGGER.debug("Ignoring unknown event type %s", event_type)
             else:
                 self.hass.bus.async_fire(event_type, event.get("payload") or {})

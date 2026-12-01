@@ -6,32 +6,32 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import KinboardCoordinator
+from .coordinator import TiedenwerkCoordinator
 
 
-class KinboardEntity(CoordinatorEntity[KinboardCoordinator]):
-    """One device per Kinboard family, so entities group in the UI."""
+class TiedenwerkEntity(CoordinatorEntity[TiedenwerkCoordinator]):
+    """One device per Tiedenwerk family, so entities group in the UI."""
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: KinboardCoordinator, key: str) -> None:
+    def __init__(self, coordinator: TiedenwerkCoordinator, key: str) -> None:
         super().__init__(coordinator)
         self._key = key
         self._attr_unique_id = f"{coordinator.entry.unique_id}_{key}"
         self._attr_translation_key = key
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, coordinator.entry.unique_id or coordinator.entry.entry_id)},
-            # "Kinboard", not the family name. With `has_entity_name` the
+            # "Tiedenwerk", not the family name. With `has_entity_name` the
             # device name becomes the entity_id prefix, so a family called
             # Weber produced `sensor.weber_next_birthday` — while RFC-001
-            # and the README publish `sensor.kinboard_next_birthday` as a
+            # and the README publish `sensor.tiedenwerk_next_birthday` as a
             # frozen contract. Naming the device after the family made every
             # example automation unusable by anybody but that family.
             #
             # Two families in one household collide into `_2`, which is Home
             # Assistant's normal handling and still beats nobody being able to
             # copy an example.
-            name="Kinboard",
+            name="Tiedenwerk",
             # The family name stays visible here instead.
             model=coordinator.entry.title,
             manufacturer="Tiedenwerk",

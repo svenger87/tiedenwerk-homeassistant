@@ -1,6 +1,14 @@
 {
   "config": {
     "step": {
+      "migrate": {
+        "title": "Tiedenwerk used to be called Kinboard",
+        "description": "Home Assistant still has your Kinboard setup for {families}. Take it over and everything comes along: the address, the token, your entities with their history, names and areas. Entity ids, actions and events change from `kinboard` to `tiedenwerk`; afterwards a notice under Settings → Repairs lists every change and where your automations, scripts and dashboards still use the old names.",
+        "menu_options": {
+          "take_over": "Take over the Kinboard setup",
+          "connect": "Connect with a different address and token"
+        }
+      },
       "user": {
         "title": "Connect to Tiedenwerk",
         "description": "Enter the address of your Tiedenwerk instance and an integration token. Create the token in Tiedenwerk under Settings → Integrations. It is shown only once.",
@@ -35,7 +43,9 @@
     "abort": {
       "already_configured": "This Tiedenwerk family is already set up.",
       "reauth_successful": "Tiedenwerk reconnected.",
-      "wrong_family": "That Tiedenwerk belongs to a different family. Add it as a separate integration instead."
+      "wrong_family": "That Tiedenwerk belongs to a different family. Add it as a separate integration instead.",
+      "legacy_entry_gone": "The Kinboard setup is no longer there to take over. Add Tiedenwerk with its address and a token instead.",
+      "already_in_progress": "This Tiedenwerk family is already being set up."
     }
   },
   "entity": {
@@ -266,6 +276,14 @@
     "show_camera_forbidden": {
       "title": "Tiedenwerk cannot show the doorbell camera",
       "description": "{doorbell} rang, but Tiedenwerk ({family}) refused to put its camera on the screens: the integration token does not have the \"send messages\" permission (`announcements:write`). In Tiedenwerk, under Settings → Integrations, create a token that has it, then enter it here with Reconfigure. This message goes away by itself the next time a doorbell shows its camera."
+    },
+    "renamed_from_kinboard": {
+      "title": "Kinboard is now Tiedenwerk: update your automations",
+      "description": "Your Kinboard setup was taken over by the Tiedenwerk integration, with its entities, their history and your settings. The names changed, and anything that still uses the old ones will stop working:\n\n**Entity ids**\n{entities}\n\n**Actions** start with `tiedenwerk.` instead of `kinboard.`, for example `kinboard.add_shopping_item` → `tiedenwerk.add_shopping_item`.\n\n**Events** start with `tiedenwerk_` instead of `kinboard_`, for example `kinboard_task_completed` → `tiedenwerk_task_completed`.\n\n**Still using the old names**\n{references}\n\nThis list is checked again every time Home Assistant starts. Template sensors, Node-RED and other add-ons are not checked: search them for `kinboard` yourself. Ignore this notice once you are done."
+    },
+    "legacy_folder": {
+      "title": "Remove the old Kinboard integration folder",
+      "description": "The old Kinboard integration is still installed at `{path}`, and Tiedenwerk could not remove it by itself. It no longer does anything, but delete that folder and restart Home Assistant so it cannot come back."
     }
   }
 }

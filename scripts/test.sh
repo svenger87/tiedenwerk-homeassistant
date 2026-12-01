@@ -10,7 +10,7 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-image="kinboard-ha-test"
+image="tiedenwerk-ha-test"
 
 # --quiet so a cached build is silent; a real build still reports its progress
 # on stderr, which is what you want to see when it takes a few minutes.

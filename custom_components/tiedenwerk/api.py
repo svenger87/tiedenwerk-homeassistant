@@ -1,4 +1,4 @@
-"""Thin client for the Kinboard Integration API.
+"""Thin client for the Tiedenwerk Integration API.
 
 Deliberately thin: it knows how to authenticate, how to raise the two errors
 the config flow needs to distinguish, and nothing about Home Assistant. That
@@ -23,14 +23,14 @@ _LOGGER = logging.getLogger(__name__)
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=15)
 
 
-class KinboardError(Exception):
+class TiedenwerkError(Exception):
     """Base class for every failure this client raises."""
 
 
-class KinboardAuthError(KinboardError):
+class TiedenwerkAuthError(TiedenwerkError):
     """The token was rejected, or lacks the scope for this call.
 
-    Separate from KinboardConnectionError because the config flow must react
+    Separate from TiedenwerkConnectionError because the config flow must react
     differently: a bad token needs reauth, an unreachable host needs a retry.
 
     `status` keeps 401 (the token is not accepted) apart from 403 (it is, but
@@ -43,16 +43,16 @@ class KinboardAuthError(KinboardError):
         self.status = status
 
 
-class KinboardConnectionError(KinboardError):
-    """Kinboard could not be reached, or answered in a way we cannot parse."""
+class TiedenwerkConnectionError(TiedenwerkError):
+    """Tiedenwerk could not be reached, or answered in a way we cannot parse."""
 
 
-class KinboardVersionError(KinboardError):
-    """Kinboard is reachable but too old to serve the Integration API."""
+class TiedenwerkVersionError(TiedenwerkError):
+    """Tiedenwerk is reachable but too old to serve the Integration API."""
 
 
-class KinboardRequestError(KinboardConnectionError):
-    """Kinboard understood the request and refused it (HTTP 400 or 409).
+class TiedenwerkRequestError(TiedenwerkConnectionError):
+    """Tiedenwerk understood the request and refused it (HTTP 400 or 409).
 
     Carries the server's own explanation. "400 Bad Request" alone told nobody
     that the server wanted a field under a different name, which is exactly
@@ -62,9 +62,9 @@ class KinboardRequestError(KinboardConnectionError):
     handled a 400 as one keeps doing so unchanged; the service handler is the
     one place that catches it separately.
 
-    A 409 is the same kind of answer: Kinboard read the request and says why it
+    A 409 is the same kind of answer: Tiedenwerk read the request and says why it
     will not do it now ("not enough points for that reward"). It used to fall
-    through to a bare "409 Conflict"; now it carries Kinboard's reason too.
+    through to a bare "409 Conflict"; now it carries Tiedenwerk's reason too.
     `status` says which of the two it was.
     """
 
@@ -73,12 +73,12 @@ class KinboardRequestError(KinboardConnectionError):
         self.status = status
 
 
-class KinboardRateLimitError(KinboardConnectionError):
-    """Kinboard is rate limiting this call (HTTP 429).
+class TiedenwerkRateLimitError(TiedenwerkConnectionError):
+    """Tiedenwerk is rate limiting this call (HTTP 429).
 
     Its own type because a 429 is expected, not a fault: show_camera allows
     five calls per ten minutes per token, and a doorbell rung six times in a
-    row should not read as Kinboard being down. `retry_after` is the server's
+    row should not read as Tiedenwerk being down. `retry_after` is the server's
     Retry-After in seconds, when it sent one.
     """
 
@@ -87,8 +87,8 @@ class KinboardRateLimitError(KinboardConnectionError):
         self.retry_after = retry_after
 
 
-class KinboardClient:
-    """Talks to one Kinboard instance with one integration token."""
+class TiedenwerkClient:
+    """Talks to one Tiedenwerk instance with one integration token."""
 
     def __init__(
         self,
@@ -129,17 +129,17 @@ class KinboardClient:
                 timeout=REQUEST_TIMEOUT,
             ) as response:
                 if response.status in (401, 403):
-                    raise KinboardAuthError(
+                    raise TiedenwerkAuthError(
                         f"{method} {path} rejected with HTTP {response.status}",
                         status=response.status,
                     )
                 if response.status == 404:
-                    # A 404 on the versioned base path means this Kinboard
+                    # A 404 on the versioned base path means this Tiedenwerk
                     # predates the Integration API, not that the item is
                     # missing. Distinguishing the two is what stops the user
                     # chasing a phantom configuration problem.
-                    raise KinboardVersionError(
-                        f"{path} not found — this Kinboard may be older than the "
+                    raise TiedenwerkVersionError(
+                        f"{path} not found — this Tiedenwerk may be older than the "
                         "Integration API"
                     )
                 if response.status in (400, 409):
@@ -150,7 +150,7 @@ class KinboardClient:
                             reason = body.get("error")
                     except (ValueError, aiohttp.ClientError):
                         pass
-                    raise KinboardRequestError(
+                    raise TiedenwerkRequestError(
                         str(reason)
                         if reason
                         else f"{method} {path} rejected with HTTP {response.status}",
@@ -161,7 +161,7 @@ class KinboardClient:
                         retry_after = int(response.headers.get("Retry-After", ""))
                     except ValueError:
                         retry_after = None
-                    raise KinboardRateLimitError(
+                    raise TiedenwerkRateLimitError(
                         f"{method} {path} rate limited", retry_after=retry_after
                     )
                 response.raise_for_status()
@@ -169,16 +169,16 @@ class KinboardClient:
                     return await response.json()
                 return None
         except aiohttp.ClientResponseError as err:
-            raise KinboardConnectionError(f"{method} {path} failed: {err}") from err
+            raise TiedenwerkConnectionError(f"{method} {path} failed: {err}") from err
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise KinboardConnectionError(f"{method} {path} unreachable: {err}") from err
+            raise TiedenwerkConnectionError(f"{method} {path} unreachable: {err}") from err
 
     # -- reads ------------------------------------------------------------
 
     async def async_get_info(self) -> dict[str, Any]:
         """Identify the instance and the token.
 
-        Returns the Kinboard version, the family, and the scopes this token
+        Returns the Tiedenwerk version, the family, and the scopes this token
         actually carries — which is what lets the config flow tell someone up
         front that their token cannot create tasks, rather than letting the
         service call fail later.
@@ -287,10 +287,10 @@ class KinboardClient:
     async def async_get_cameras(self) -> list[dict[str, Any]]:
         """The family's cameras: id, name, and the doorbell that shows each.
 
-        Normalised so every row has all three keys. A Kinboard before
+        Normalised so every row has all three keys. A Tiedenwerk before
         1.13.0-rc.7 does not send `doorbell_entity_id`, which means the same
         as null: no doorbell. One before 1.13.0-rc.6 has no endpoint at all,
-        and the 404 surfaces as KinboardVersionError for the caller to treat
+        and the 404 surfaces as TiedenwerkVersionError for the caller to treat
         as "feature off".
         """
         payload = await self._request("GET", "/cameras")
@@ -338,11 +338,11 @@ class KinboardClient:
         """Each child's points and creature stage, the rewards, and what waits.
 
         Normalised to `{"children": [...], "rewards": [...], "pending": [...]}`
-        with every list present, rows that are not objects dropped. A Kinboard
+        with every list present, rows that are not objects dropped. A Tiedenwerk
         without the endpoint answers 404, which surfaces as
-        KinboardVersionError for the caller to treat as "feature off".
+        TiedenwerkVersionError for the caller to treat as "feature off".
 
-        The creature's own name is never in this answer: Kinboard keeps it on
+        The creature's own name is never in this answer: Tiedenwerk keeps it on
         the family's screens.
         """
         payload = await self._request("GET", "/rewards")
@@ -363,8 +363,8 @@ class KinboardClient:
     ) -> dict[str, Any] | None:
         """Ask for a reward for a child (needs `pocket_money:write`).
 
-        It only asks: Kinboard stores a pending request, as the child's own
-        "Redeem" does, and a parent approves or declines it on Kinboard with
+        It only asks: Tiedenwerk stores a pending request, as the child's own
+        "Redeem" does, and a parent approves or declines it on Tiedenwerk with
         the settings PIN. `child` is a person_id or a child's name, `reward` a
         reward's id or title. A fresh idempotency key per call unless one is
         given: two asks are two requests.

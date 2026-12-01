@@ -3,7 +3,7 @@
 Documentation rots quietly: an example that names an entity which was renamed
 two releases ago still looks perfectly reasonable on the page. Both halves are
 checked here — that every automation is valid enough for Home Assistant to
-load, and that every Kinboard name it mentions actually exists.
+load, and that every Tiedenwerk name it mentions actually exists.
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ import pytest
 import yaml
 from homeassistant.setup import async_setup_component
 
-from custom_components.kinboard.const import DOMAIN, KNOWN_EVENTS
-from custom_components.kinboard import ALL_SERVICES
+from custom_components.tiedenwerk.const import DOMAIN, KNOWN_EVENTS
+from custom_components.tiedenwerk import ALL_SERVICES
 
 from .test_entity_ids import CONTRACT_IDS
 
@@ -37,22 +37,22 @@ def test_every_example_is_distinctly_identified():
     assert len(set(aliases)) == len(aliases)
 
 
-@pytest.mark.parametrize("entity_id", sorted(set(re.findall(r"\b(?:sensor|binary_sensor|todo|calendar)\.kinboard_[a-z_]+", RAW))))
+@pytest.mark.parametrize("entity_id", sorted(set(re.findall(r"\b(?:sensor|binary_sensor|todo|calendar)\.tiedenwerk_[a-z_]+", RAW))))
 def test_referenced_entities_exist(entity_id):
     """Otherwise the example silently never fires."""
     assert entity_id in CONTRACT_IDS, f"{entity_id} is not an entity this integration creates"
 
 
-@pytest.mark.parametrize("service", sorted(set(re.findall(r"\bkinboard\.([a-z_]+)", RAW))))
+@pytest.mark.parametrize("service", sorted(set(re.findall(r"\btiedenwerk\.([a-z_]+)", RAW))))
 def test_referenced_services_exist(service):
-    assert service in ALL_SERVICES, f"kinboard.{service} is not a service this integration registers"
+    assert service in ALL_SERVICES, f"tiedenwerk.{service} is not a service this integration registers"
 
 
 # Matched on `event_type:` specifically, because the examples' own ids also
-# start with `kinboard_` and only the triggers have to be real events.
-@pytest.mark.parametrize("event", sorted(set(re.findall(r"event_type:\s*(kinboard_[a-z_]+)", RAW))))
+# start with `tiedenwerk_` and only the triggers have to be real events.
+@pytest.mark.parametrize("event", sorted(set(re.findall(r"event_type:\s*(tiedenwerk_[a-z_]+)", RAW))))
 def test_referenced_events_exist(event):
-    assert event in KNOWN_EVENTS, f"{event} is not an event Kinboard emits"
+    assert event in KNOWN_EVENTS, f"{event} is not an event Tiedenwerk emits"
 
 
 @pytest.mark.parametrize("expected_lingering_timers", [True])

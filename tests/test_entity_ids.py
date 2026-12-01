@@ -1,6 +1,6 @@
 """Entity ids are a published contract, so they get pinned like one.
 
-RFC-001 and the README both advertise `sensor.kinboard_next_birthday`. An
+RFC-001 and the README both advertise `sensor.tiedenwerk_next_birthday`. An
 automation someone copies from the README has to find that entity, on their
 install, whatever their family is called.
 """
@@ -12,28 +12,28 @@ from unittest.mock import patch
 import pytest
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.kinboard.const import DOMAIN
+from custom_components.tiedenwerk.const import DOMAIN
 
 from .conftest import FAMILY_ID
 
 # Every id the documentation promises.
 CONTRACT_IDS = {
-    "sensor.kinboard_next_family_event",
-    "sensor.kinboard_events_today",
-    "sensor.kinboard_shopping_items",
-    "sensor.kinboard_meal_today",
-    "sensor.kinboard_meal_tomorrow",
-    "sensor.kinboard_tasks_due",
-    "sensor.kinboard_tasks_overdue",
-    "sensor.kinboard_school_tomorrow",
-    "sensor.kinboard_next_birthday",
-    "sensor.kinboard_display_mode",
-    "binary_sensor.kinboard_attention_required",
-    "calendar.kinboard_family_calendar",
-    "todo.kinboard_shopping_list",
-    "todo.kinboard_tasks",
-    # With a Kinboard newer than 1.13.0-rc.14 (points, creatures and rewards).
-    "sensor.kinboard_reward_requests",
+    "sensor.tiedenwerk_next_family_event",
+    "sensor.tiedenwerk_events_today",
+    "sensor.tiedenwerk_shopping_items",
+    "sensor.tiedenwerk_meal_today",
+    "sensor.tiedenwerk_meal_tomorrow",
+    "sensor.tiedenwerk_tasks_due",
+    "sensor.tiedenwerk_tasks_overdue",
+    "sensor.tiedenwerk_school_tomorrow",
+    "sensor.tiedenwerk_next_birthday",
+    "sensor.tiedenwerk_display_mode",
+    "binary_sensor.tiedenwerk_attention_required",
+    "calendar.tiedenwerk_family_calendar",
+    "todo.tiedenwerk_shopping_list",
+    "todo.tiedenwerk_tasks",
+    # With a Tiedenwerk newer than 1.13.0-rc.14 (points, creatures and rewards).
+    "sensor.tiedenwerk_reward_requests",
 }
 
 
@@ -53,7 +53,7 @@ async def test_the_family_is_still_visible_on_the_device(hass, setup_integration
     from homeassistant.helpers import device_registry as dr
 
     device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, FAMILY_ID)})
-    assert device.name == "Kinboard"
+    assert device.name == "Tiedenwerk"
     assert device.model == "Testfamilie"
 
 
@@ -72,12 +72,12 @@ async def test_an_existing_install_is_migrated(hass, config_entry, mock_client):
         config_entry=config_entry,
     )
 
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
     assert registry.async_get("sensor.testfamilie_next_birthday") is None
-    assert registry.async_get("sensor.kinboard_next_birthday") is not None
+    assert registry.async_get("sensor.tiedenwerk_next_birthday") is not None
 
 
 async def test_the_pre_naming_generation_is_migrated_too(hass, config_entry, mock_client):
@@ -106,14 +106,14 @@ async def test_the_pre_naming_generation_is_migrated_too(hass, config_entry, moc
             config_entry=config_entry,
         )
 
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
     for expected in (
-        "sensor.kinboard_next_birthday",
-        "sensor.kinboard_tasks_due",
-        "sensor.kinboard_shopping_items",
+        "sensor.tiedenwerk_next_birthday",
+        "sensor.tiedenwerk_tasks_due",
+        "sensor.tiedenwerk_shopping_items",
     ):
         assert registry.async_get(expected) is not None, f"{expected} was not migrated"
     assert registry.async_get("sensor.testfamilie_2") is None
@@ -133,12 +133,12 @@ async def test_an_id_the_user_chose_is_left_alone(hass, config_entry, mock_clien
         config_entry=config_entry,
     )
 
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
     assert registry.async_get("sensor.wann_hat_wer_geburtstag") is not None
-    assert registry.async_get("sensor.kinboard_next_birthday") is None
+    assert registry.async_get("sensor.tiedenwerk_next_birthday") is None
 
 
 async def test_migration_does_not_steal_an_occupied_id(hass, config_entry, mock_client):
@@ -147,7 +147,7 @@ async def test_migration_does_not_steal_an_occupied_id(hass, config_entry, mock_
     registry = er.async_get(hass)
     registry.async_get_or_create(
         "sensor", "other_integration", "unrelated",
-        suggested_object_id="kinboard_next_birthday",
+        suggested_object_id="tiedenwerk_next_birthday",
         original_name="Something else",
     )
     registry.async_get_or_create(
@@ -159,9 +159,9 @@ async def test_migration_does_not_steal_an_occupied_id(hass, config_entry, mock_
         config_entry=config_entry,
     )
 
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
-    assert registry.async_get("sensor.kinboard_next_birthday").platform == "other_integration"
+    assert registry.async_get("sensor.tiedenwerk_next_birthday").platform == "other_integration"
     assert registry.async_get("sensor.testfamilie_next_birthday") is not None

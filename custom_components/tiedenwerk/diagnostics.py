@@ -11,7 +11,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from . import KinboardConfigEntry
+from . import TiedenwerkConfigEntry
 
 SAFE_SUMMARY_KEYS = {
     "version",
@@ -23,7 +23,7 @@ SAFE_SUMMARY_KEYS = {
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: KinboardConfigEntry
+    hass: HomeAssistant, entry: TiedenwerkConfigEntry
 ) -> dict[str, Any]:
     coordinator = entry.runtime_data
     summary = coordinator.data or {}

@@ -14,8 +14,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_component import async_update_entity
 
-from custom_components.kinboard.api import KinboardConnectionError
-from custom_components.kinboard.const import DOMAIN
+from custom_components.tiedenwerk.api import TiedenwerkConnectionError
+from custom_components.tiedenwerk.const import DOMAIN
 
 from .conftest import FAMILY_ID
 
@@ -43,10 +43,10 @@ def _todo_id(hass, list_id: str) -> str:
     return entity_id
 
 
-async def test_items_arrive_from_kinboard(hass, config_entry, mock_client):
+async def test_items_arrive_from_tiedenwerk(hass, config_entry, mock_client):
     mock_client.async_get_list.return_value = SHOPPING_ROWS
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -104,7 +104,7 @@ async def test_adding_an_item_uses_a_fresh_idempotency_key(
 
 async def test_a_failed_write_surfaces_as_an_error(hass, setup_integration, mock_client):
     """Silently swallowing it would leave the user's tick undone with no sign."""
-    mock_client.async_add_list_item.side_effect = KinboardConnectionError("down")
+    mock_client.async_add_list_item.side_effect = TiedenwerkConnectionError("down")
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
             "todo",
@@ -117,14 +117,14 @@ async def test_a_failed_write_surfaces_as_an_error(hass, setup_integration, mock
 async def test_a_failed_refresh_keeps_the_previous_items(
     hass, setup_integration, mock_client
 ):
-    """An empty shopping list and an unreachable Kinboard look identical on
+    """An empty shopping list and an unreachable Tiedenwerk look identical on
     screen, and only one of them means "you have nothing to buy"."""
     entity_id = _todo_id(hass, "shopping")
     mock_client.async_get_list.return_value = SHOPPING_ROWS
     await _refresh(hass, entity_id)
     assert hass.states.get(entity_id).state == "1"
 
-    mock_client.async_get_list.side_effect = KinboardConnectionError("down")
+    mock_client.async_get_list.side_effect = TiedenwerkConnectionError("down")
     await _refresh(hass, entity_id)
     assert hass.states.get(entity_id).state == "1"
 

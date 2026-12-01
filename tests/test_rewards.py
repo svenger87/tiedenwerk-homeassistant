@@ -1,9 +1,9 @@
-"""Points, creatures and rewards from Kinboard, and asking for a reward.
+"""Points, creatures and rewards from Tiedenwerk, and asking for a reward.
 
 Three things are pinned here. What the sensors show, read from GET /rewards.
-That an older Kinboard without the endpoint just has no such sensors, the way
+That an older Tiedenwerk without the endpoint just has no such sensors, the way
 it has no doorbells. And that `request_reward` sends exactly what it was
-given to the one endpoint that asks -- it never approves anything, Kinboard
+given to the one endpoint that asks -- it never approves anything, Tiedenwerk
 has no way for it to -- and turns every refusal into words a person can act on.
 """
 
@@ -18,15 +18,15 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 import voluptuous as vol
 
-from custom_components.kinboard.api import (
-    KinboardAuthError,
-    KinboardConnectionError,
-    KinboardRateLimitError,
-    KinboardRequestError,
-    KinboardVersionError,
+from custom_components.tiedenwerk.api import (
+    TiedenwerkAuthError,
+    TiedenwerkConnectionError,
+    TiedenwerkRateLimitError,
+    TiedenwerkRequestError,
+    TiedenwerkVersionError,
 )
-from custom_components.kinboard.const import DOMAIN
-from custom_components.kinboard.diagnostics import async_get_config_entry_diagnostics
+from custom_components.tiedenwerk.const import DOMAIN
+from custom_components.tiedenwerk.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import FAMILY_ID, REWARDS
 
@@ -99,15 +99,15 @@ async def test_the_family_sensor_counts_the_waiting_requests_and_lists_them(hass
 
 async def test_the_documented_ids(hass, setup_integration):
     """The README names these; a copied automation has to find them."""
-    assert _entity_id(hass, "reward_requests") == "sensor.kinboard_reward_requests"
-    assert _entity_id(hass, "points_child-1") == "sensor.kinboard_mia_points"
-    assert _entity_id(hass, "creature_stage_child-1") == "sensor.kinboard_mia_creature"
+    assert _entity_id(hass, "reward_requests") == "sensor.tiedenwerk_reward_requests"
+    assert _entity_id(hass, "points_child-1") == "sensor.tiedenwerk_mia_points"
+    assert _entity_id(hass, "creature_stage_child-1") == "sensor.tiedenwerk_mia_creature"
 
 
 async def test_the_request_list_stays_bounded_and_out_of_the_recorder(hass, setup_integration):
-    from custom_components.kinboard.sensor import KinboardRewardRequests
+    from custom_components.tiedenwerk.sensor import TiedenwerkRewardRequests
 
-    assert "requests" in KinboardRewardRequests._unrecorded_attributes
+    assert "requests" in TiedenwerkRewardRequests._unrecorded_attributes
     coordinator = setup_integration.runtime_data
     many = deepcopy(REWARDS)
     many["pending"] = [{**REWARDS["pending"][0], "id": f"req-{i}"} for i in range(35)]
@@ -122,7 +122,7 @@ async def test_the_request_list_stays_bounded_and_out_of_the_recorder(hass, setu
 async def test_nothing_of_the_creature_beyond_species_and_stage_reaches_home_assistant(
     hass, config_entry, mock_client
 ):
-    """Kinboard never sends the name a child gave their creature. If a server
+    """Tiedenwerk never sends the name a child gave their creature. If a server
     ever did, the attributes are a list of their own, so it still would not
     get through."""
     leaky = deepcopy(REWARDS)
@@ -133,7 +133,7 @@ async def test_nothing_of_the_creature_beyond_species_and_stage_reaches_home_ass
     config_entry.add_to_hass(hass)
     from unittest.mock import patch
 
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
@@ -145,7 +145,7 @@ async def test_nothing_of_the_creature_beyond_species_and_stage_reaches_home_ass
 
 
 async def test_a_child_whose_creature_is_switched_off_goes_unavailable(hass, setup_integration):
-    """Not frozen at the last value: the row is gone from Kinboard's answer."""
+    """Not frozen at the last value: the row is gone from Tiedenwerk's answer."""
     coordinator = setup_integration.runtime_data
     fewer = deepcopy(REWARDS)
     fewer["children"] = fewer["children"][:1]
@@ -157,22 +157,22 @@ async def test_a_child_whose_creature_is_switched_off_goes_unavailable(hass, set
     assert _state(hass, "points_child-1").state == "110"
 
 
-# -- an older Kinboard -------------------------------------------------------
+# -- an older Tiedenwerk -------------------------------------------------------
 
 
 async def _setup_with(hass, config_entry, mock_client):
     from unittest.mock import patch
 
     config_entry.add_to_hass(hass)
-    with patch("custom_components.kinboard.KinboardClient", return_value=mock_client):
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
         assert await hass.config_entries.async_setup(config_entry.entry_id)
         await hass.async_block_till_done()
 
 
-async def test_an_older_kinboard_has_no_reward_sensors_and_nothing_complains(
+async def test_an_older_tiedenwerk_has_no_reward_sensors_and_nothing_complains(
     hass, config_entry, mock_client, caplog
 ):
-    mock_client.async_get_rewards.side_effect = KinboardVersionError("/rewards not found")
+    mock_client.async_get_rewards.side_effect = TiedenwerkVersionError("/rewards not found")
     caplog.set_level(logging.INFO)
     await _setup_with(hass, config_entry, mock_client)
 
@@ -180,7 +180,7 @@ async def test_an_older_kinboard_has_no_reward_sensors_and_nothing_complains(
     for key in REWARD_KEYS:
         assert _entity_id(hass, key) is None, key
     # Everything else is there as before.
-    assert hass.states.get("sensor.kinboard_next_birthday").state == "Lena Weber"
+    assert hass.states.get("sensor.tiedenwerk_next_birthday").state == "Lena Weber"
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING and "reward" in r.getMessage().lower()]
     assert [r for r in caplog.records if r.levelno == logging.INFO and "1.13.0-rc.14" in r.getMessage()]
 
@@ -193,14 +193,14 @@ async def test_an_older_kinboard_has_no_reward_sensors_and_nothing_complains(
 
 async def test_a_failed_read_never_fails_the_poll_and_recovers(hass, setup_integration, caplog):
     coordinator = setup_integration.runtime_data
-    coordinator.client.async_get_rewards.side_effect = KinboardConnectionError("timeout")
+    coordinator.client.async_get_rewards.side_effect = TiedenwerkConnectionError("timeout")
     await _poll(hass, setup_integration)
 
     assert coordinator.last_update_success
     assert _state(hass, "points_child-1").state == "unavailable"
     assert _state(hass, "reward_requests").state == "unavailable"
     # The summary sensors are untouched.
-    assert hass.states.get("sensor.kinboard_next_birthday").state == "Lena Weber"
+    assert hass.states.get("sensor.tiedenwerk_next_birthday").state == "Lena Weber"
 
     coordinator.client.async_get_rewards.side_effect = None
     await _poll(hass, setup_integration)
@@ -209,16 +209,16 @@ async def test_a_failed_read_never_fails_the_poll_and_recovers(hass, setup_integ
 
 
 async def test_a_failed_first_read_does_not_fail_setup(hass, config_entry, mock_client):
-    mock_client.async_get_rewards.side_effect = KinboardConnectionError("timeout")
+    mock_client.async_get_rewards.side_effect = TiedenwerkConnectionError("timeout")
     await _setup_with(hass, config_entry, mock_client)
     assert config_entry.state is ConfigEntryState.LOADED
-    assert hass.states.get("sensor.kinboard_next_birthday").state == "Lena Weber"
+    assert hass.states.get("sensor.tiedenwerk_next_birthday").state == "Lena Weber"
 
 
 async def test_sensors_appear_once_a_failed_first_read_succeeds_without_a_reload(
     hass, config_entry, mock_client, caplog
 ):
-    mock_client.async_get_rewards.side_effect = KinboardConnectionError("timeout")
+    mock_client.async_get_rewards.side_effect = TiedenwerkConnectionError("timeout")
     await _setup_with(hass, config_entry, mock_client)
     for key in REWARD_KEYS:
         assert _entity_id(hass, key) is None, key
@@ -242,17 +242,17 @@ async def test_sensors_appear_once_a_failed_first_read_succeeds_without_a_reload
     assert len(ours) == 2
 
 
-async def test_an_older_kinboard_updated_in_place_gains_the_sensors(hass, config_entry, mock_client):
+async def test_an_older_tiedenwerk_updated_in_place_gains_the_sensors(hass, config_entry, mock_client):
     """Looked at again after an hour, not on every poll, and no reload needed."""
     from unittest.mock import patch
 
     clock = [1000.0]
-    with patch("custom_components.kinboard.coordinator._monotonic", side_effect=lambda: clock[0]):
-        mock_client.async_get_rewards.side_effect = KinboardVersionError("/rewards not found")
+    with patch("custom_components.tiedenwerk.coordinator._monotonic", side_effect=lambda: clock[0]):
+        mock_client.async_get_rewards.side_effect = TiedenwerkVersionError("/rewards not found")
         await _setup_with(hass, config_entry, mock_client)
         assert _entity_id(hass, "reward_requests") is None
 
-        # Kinboard is updated; within the hour it is not asked.
+        # Tiedenwerk is updated; within the hour it is not asked.
         mock_client.async_get_rewards.side_effect = None
         clock[0] += 3599
         await _poll(hass, config_entry)
@@ -277,11 +277,11 @@ async def test_a_child_given_a_creature_later_gets_sensors_on_the_next_poll(hass
     coordinator.client.async_get_rewards.return_value = more
     await _poll(hass, setup_integration)
     assert _state(hass, "points_child-3").state == "110"
-    assert _entity_id(hass, "points_child-3") == "sensor.kinboard_ida_points"
+    assert _entity_id(hass, "points_child-3") == "sensor.tiedenwerk_ida_points"
 
 
-async def test_shop_purchases_show_once_kinboard_sends_them(hass, setup_integration):
-    """Kinboard's shop (svenger87/tiedenwerk#375) adds `purchased`; before it, no attribute."""
+async def test_shop_purchases_show_once_tiedenwerk_sends_them(hass, setup_integration):
+    """Tiedenwerk's shop (svenger87/tiedenwerk#375) adds `purchased`; before it, no attribute."""
     assert "purchased" not in _state(hass, "points_child-1").attributes
     coordinator = setup_integration.runtime_data
     shop = deepcopy(REWARDS)
@@ -336,8 +336,8 @@ async def test_request_reward_wants_exactly_child_and_reward(hass, setup_integra
     mock_client.async_request_reward.assert_not_awaited()
 
 
-async def test_kinboards_refusal_is_shown_in_its_own_words(hass, setup_integration, mock_client):
-    mock_client.async_request_reward.side_effect = KinboardRequestError(
+async def test_tiedenwerks_refusal_is_shown_in_its_own_words(hass, setup_integration, mock_client):
+    mock_client.async_request_reward.side_effect = TiedenwerkRequestError(
         "This child does not have enough points for that reward, counting the requests already waiting. Nothing was asked.",
         status=409,
     )
@@ -350,22 +350,22 @@ async def test_kinboards_refusal_is_shown_in_its_own_words(hass, setup_integrati
 
 
 async def test_a_token_without_the_scope_is_told_which(hass, setup_integration, mock_client):
-    mock_client.async_request_reward.side_effect = KinboardAuthError("403", status=403)
+    mock_client.async_request_reward.side_effect = TiedenwerkAuthError("403", status=403)
     with pytest.raises(HomeAssistantError) as err:
         await _ask(hass, {"child": "Mia", "reward": "Eis"})
     assert "pocket_money:write" in str(err.value)
     assert setup_integration.state is ConfigEntryState.LOADED
 
 
-async def test_an_older_kinboard_says_it_needs_updating(hass, setup_integration, mock_client):
-    mock_client.async_request_reward.side_effect = KinboardVersionError("/rewards/requests not found")
+async def test_an_older_tiedenwerk_says_it_needs_updating(hass, setup_integration, mock_client):
+    mock_client.async_request_reward.side_effect = TiedenwerkVersionError("/rewards/requests not found")
     with pytest.raises(HomeAssistantError) as err:
         await _ask(hass, {"child": "Mia", "reward": "Eis"})
     assert "newer than 1.13.0-rc.14" in str(err.value)
 
 
 async def test_rate_limited_says_when_to_try_again(hass, setup_integration, mock_client):
-    mock_client.async_request_reward.side_effect = KinboardRateLimitError("429", retry_after=42)
+    mock_client.async_request_reward.side_effect = TiedenwerkRateLimitError("429", retry_after=42)
     with pytest.raises(HomeAssistantError) as err:
         await _ask(hass, {"child": "Mia", "reward": "Eis"})
     assert "42" in str(err.value)

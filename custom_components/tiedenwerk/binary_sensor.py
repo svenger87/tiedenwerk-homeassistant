@@ -1,4 +1,4 @@
-"""binary_sensor.kinboard_attention_required (RFC-001 section 5.1)."""
+"""binary_sensor.tiedenwerk_attention_required (RFC-001 section 5.1)."""
 
 from __future__ import annotations
 
@@ -8,15 +8,15 @@ from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import KinboardConfigEntry
+from . import TiedenwerkConfigEntry
 from .const import BINARY_SENSOR_ATTENTION_REQUIRED
-from .entity import KinboardEntity
+from .entity import TiedenwerkEntity
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: KinboardConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: TiedenwerkConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    async_add_entities([KinboardAttentionRequired(entry.runtime_data)])
+    async_add_entities([TiedenwerkAttentionRequired(entry.runtime_data)])
 
 
 # The server sends at most ten items; the cap is repeated here so a server that
@@ -24,7 +24,7 @@ async def async_setup_entry(
 MAX_ITEMS = 10
 
 
-class KinboardAttentionRequired(KinboardEntity, BinarySensorEntity):
+class TiedenwerkAttentionRequired(TiedenwerkEntity, BinarySensorEntity):
     """True when at least one attention item is active.
 
     This is the entity most automations will trigger on, so the state stays a
@@ -59,7 +59,7 @@ class KinboardAttentionRequired(KinboardEntity, BinarySensorEntity):
         attributes: dict[str, Any] = {
             k: attention.get(k) for k in ("count", "top", "top_key") if k in attention
         }
-        # Only when the server sends it. A Kinboard from before the list existed
+        # Only when the server sends it. A Tiedenwerk from before the list existed
         # sends {count, top}; an empty list there would claim nothing is
         # outstanding while `count` says otherwise.
         items = attention.get("items")

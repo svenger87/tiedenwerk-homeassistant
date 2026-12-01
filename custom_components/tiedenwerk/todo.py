@@ -1,10 +1,10 @@
-"""Kinboard's shopping list and tasks as Home Assistant to-do lists.
+"""Tiedenwerk's shopping list and tasks as Home Assistant to-do lists.
 
 The sensors report *counts*, which is the right shape for an automation and
 the wrong shape for a person: "Shopping items: 3" on a wall display tells you
 there is shopping to do and not what it is. A to-do entity shows the items and
 lets you tick one, from a phone, a dashboard, or a voice assistant — and the
-tick lands in Kinboard.
+tick lands in Tiedenwerk.
 
 These do NOT ride on the coordinator's summary poll. The summary is a small
 fixed payload fetched every minute for eight sensors; a list is unbounded and
@@ -28,20 +28,20 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import KinboardConfigEntry
-from .api import KinboardError
+from . import TiedenwerkConfigEntry
+from .api import TiedenwerkError
 from .const import DOMAIN, TODO_LISTS
-from .entity import KinboardEntity
+from .entity import TiedenwerkEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KinboardConfigEntry,
+    entry: TiedenwerkConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     async_add_entities(
         [
-            KinboardTodoList(
+            TiedenwerkTodoList(
                 entry.runtime_data,
                 list_id,
                 str(spec["name"]),
@@ -86,8 +86,8 @@ def _parse_date(value: str):
         return None
 
 
-class KinboardTodoList(KinboardEntity, TodoListEntity):
-    """One Kinboard list."""
+class TiedenwerkTodoList(TiedenwerkEntity, TodoListEntity):
+    """One Tiedenwerk list."""
 
     def __init__(self, coordinator, list_id: str, name: str, supports_due: bool) -> None:
         super().__init__(coordinator, f"todo_{list_id}")
@@ -115,7 +115,7 @@ class KinboardTodoList(KinboardEntity, TodoListEntity):
 
     @property
     def available(self) -> bool:
-        # KinboardEntity gates on a key in the summary, which a list does not
+        # TiedenwerkEntity gates on a key in the summary, which a list does not
         # use. A list is available when the last fetch worked.
         return self.coordinator.last_update_success
 
@@ -123,9 +123,9 @@ class KinboardTodoList(KinboardEntity, TodoListEntity):
         """Refresh the items."""
         try:
             rows = await self.coordinator.client.async_get_list(self._list_id)
-        except KinboardError:
+        except TiedenwerkError:
             # Leave the previous items in place rather than blanking the list.
-            # An empty shopping list and an unreachable Kinboard look identical
+            # An empty shopping list and an unreachable Tiedenwerk look identical
             # on screen, and only one of them means "you have nothing to buy".
             return
         items = [_to_todo_item(row) for row in rows]
@@ -142,7 +142,7 @@ class KinboardTodoList(KinboardEntity, TodoListEntity):
                 # call, not to deduplicate a user's intent.
                 idempotency_key=f"ha-{uuid.uuid4()}",
             )
-        except KinboardError as err:
+        except TiedenwerkError as err:
             raise HomeAssistantError(f"Could not add to {self._attr_name}: {err}") from err
         await self.async_update()
         self.async_write_ha_state()
@@ -163,7 +163,7 @@ class KinboardTodoList(KinboardEntity, TodoListEntity):
 
         try:
             await self.coordinator.client.async_update_list_item(self._list_id, item.uid or "", patch)
-        except KinboardError as err:
+        except TiedenwerkError as err:
             raise HomeAssistantError(f"Could not update the item: {err}") from err
         await self.async_update()
         self.async_write_ha_state()
@@ -171,15 +171,15 @@ class KinboardTodoList(KinboardEntity, TodoListEntity):
     async def async_delete_todo_items(self, uids: list[str]) -> None:
         """Remove items.
 
-        Each list keeps its own meaning: a task goes to Kinboard's recycle bin
+        Each list keeps its own meaning: a task goes to Tiedenwerk's recycle bin
         and can be restored, a shopping item is gone. That is what deleting
-        means in Kinboard for each list, and Home Assistant should not invent
+        means in Tiedenwerk for each list, and Home Assistant should not invent
         a third behaviour.
         """
         try:
             for uid in uids:
                 await self.coordinator.client.async_delete_list_item(self._list_id, uid)
-        except KinboardError as err:
+        except TiedenwerkError as err:
             raise HomeAssistantError(f"Could not remove the item: {err}") from err
         await self.async_update()
         self.async_write_ha_state()

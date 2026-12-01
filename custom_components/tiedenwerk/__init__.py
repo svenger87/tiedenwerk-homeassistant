@@ -1,11 +1,11 @@
-"""The Kinboard integration.
+"""The Tiedenwerk integration.
 
-Kinboard is a self-hosted family dashboard. This integration makes it a
+Tiedenwerk is a self-hosted family dashboard. This integration makes it a
 first-class participant in Home Assistant: it publishes what the family has on
 today as entities, accepts service calls to add shopping items and tasks, and
-forwards Kinboard's own events onto the bus so automations can react to them.
+forwards Tiedenwerk's own events onto the bus so automations can react to them.
 
-Contract: RFC-001 in the Kinboard repository.
+Contract: RFC-001 in the Tiedenwerk repository.
 """
 
 from __future__ import annotations
@@ -27,12 +27,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
 
 from .api import (
-    KinboardAuthError,
-    KinboardClient,
-    KinboardError,
-    KinboardRateLimitError,
-    KinboardRequestError,
-    KinboardVersionError,
+    TiedenwerkAuthError,
+    TiedenwerkClient,
+    TiedenwerkError,
+    TiedenwerkRateLimitError,
+    TiedenwerkRequestError,
+    TiedenwerkVersionError,
 )
 from .const import (
     CONF_BASE_URL,
@@ -52,8 +52,9 @@ from .const import (
     SERVICE_SHOW_ANNOUNCEMENT,
     SERVICE_SHOW_CAMERA,
 )
-from .coordinator import KinboardCoordinator
+from .coordinator import TiedenwerkCoordinator
 from .doorbell import DoorbellWatcher
+from .migration import ISSUE_RENAMED, async_continue, async_take_over
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,15 +85,20 @@ NO_REFRESH_SERVICES = frozenset({SERVICE_SHOW_CAMERA})
 # Plain alias rather than PEP 695 `type ... = ...`: that form needs Python
 # 3.12, which Home Assistant has but many contributors' local interpreters do
 # not, and it makes the file unparseable to any tooling below 3.12 for no gain.
-KinboardConfigEntry = ConfigEntry[KinboardCoordinator]
+TiedenwerkConfigEntry = ConfigEntry[TiedenwerkCoordinator]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: KinboardConfigEntry) -> bool:
-    """Set up one Kinboard family from a config entry."""
-    client = KinboardClient(
+async def async_setup_entry(hass: HomeAssistant, entry: TiedenwerkConfigEntry) -> bool:
+    """Set up one Tiedenwerk family from a config entry."""
+    # Before anything is created: a family set up under the integration's old
+    # name brings its entities, history and event cursor along (migration.py).
+    await async_take_over(hass, entry)
+    async_continue(hass)
+
+    client = TiedenwerkClient(
         async_get_clientsession(hass), entry.data[CONF_BASE_URL], entry.data[CONF_TOKEN]
     )
-    coordinator = KinboardCoordinator(hass, entry, client)
+    coordinator = TiedenwerkCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = coordinator
@@ -101,8 +107,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: KinboardConfigEntry) -> 
     _async_register_services(hass)
 
     # After the platforms, so a doorbell that is one of this entry's own
-    # entities already exists. Never fails setup: a Kinboard without cameras
-    # is an ordinary Kinboard.
+    # entities already exists. Never fails setup: a Tiedenwerk without cameras
+    # is an ordinary Tiedenwerk.
     watcher = DoorbellWatcher(hass, entry, client)
     coordinator.doorbells = watcher
     entry.async_on_unload(watcher.async_stop)
@@ -111,8 +117,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: KinboardConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Drop the repair issue a removed family can no longer fix."""
+    """Drop the repair issues a removed family can no longer fix."""
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_SHOW_CAMERA_FORBIDDEN}_{entry.entry_id}")
+    if not [e for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != entry.entry_id]:
+        ir.async_delete_issue(hass, DOMAIN, ISSUE_RENAMED)
 
 
 def _async_adopt_contract_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -151,7 +159,7 @@ def _async_adopt_contract_entity_ids(hass: HomeAssistant, entry: ConfigEntry) ->
         if object_id not in generated and not numbered:
             continue
 
-        wanted = f"{reg_entry.domain}.{slugify(f'Kinboard {reg_entry.original_name}')}"
+        wanted = f"{reg_entry.domain}.{slugify(f'Tiedenwerk {reg_entry.original_name}')}"
         if wanted == reg_entry.entity_id or registry.async_get(wanted) is not None:
             # Already right, or the name is taken — a rename onto an occupied
             # id would fail, and stealing it would break whatever holds it.
@@ -161,19 +169,19 @@ def _async_adopt_contract_entity_ids(hass: HomeAssistant, entry: ConfigEntry) ->
         registry.async_update_entity(reg_entry.entity_id, new_entity_id=wanted)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: KinboardConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: TiedenwerkConfigEntry) -> bool:
     """Unload a config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and not hass.config_entries.async_loaded_entries(DOMAIN):
         # Services are registered per-domain, not per-entry, so they are only
-        # removed once the last Kinboard family goes away.
+        # removed once the last Tiedenwerk family goes away.
         for service in ALL_SERVICES:
             hass.services.async_remove(DOMAIN, service)
     return unloaded
 
 
 # Services whose arguments the integration fills in or translates before they
-# go to Kinboard. Everything else is passed through as given.
+# go to Tiedenwerk. Everything else is passed through as given.
 SERVICE_SCHEMAS: dict[str, vol.Schema] = {
     SERVICE_ADD_POCKET_MONEY: vol.Schema(
         {
@@ -181,7 +189,7 @@ SERVICE_SCHEMAS: dict[str, vol.Schema] = {
             vol.Optional("entity_id"): cv.entity_id,
             vol.Optional("person_id"): cv.string,
             # Coerced because a YAML automation can just as easily send "2.50"
-            # as 2.50, and Kinboard only accepts a JSON number.
+            # as 2.50, and Tiedenwerk only accepts a JSON number.
             vol.Required("amount"): vol.Coerce(float),
             vol.Optional("reason"): cv.string,
         },
@@ -194,26 +202,26 @@ SERVICE_SCHEMAS: dict[str, vol.Schema] = {
         },
         extra=vol.ALLOW_EXTRA,
     ),
-    # Closed, unlike the others: Kinboard reads exactly these three fields,
+    # Closed, unlike the others: Tiedenwerk reads exactly these three fields,
     # and a misspelt `durration` silently falling back to 60 s is worse than
     # being told.
     SERVICE_SHOW_CAMERA: vol.Schema(
         {
             vol.Optional("entry_id"): cv.string,
             vol.Required("camera"): vol.All(cv.string, vol.Strip, vol.Length(min=1)),
-            # Kinboard takes whole seconds only; the slider can send 30.0.
+            # Tiedenwerk takes whole seconds only; the slider can send 30.0.
             vol.Optional("duration"): vol.All(
                 vol.Coerce(float), vol.Range(min=5, max=300), vol.Coerce(int)
             ),
-            # A cleared field in the UI arrives as [] or [""]; Kinboard refuses
+            # A cleared field in the UI arrives as [] or [""]; Tiedenwerk refuses
             # an empty list, and "no screens named" means "the usual screens".
             vol.Optional("target_devices"): vol.All(
                 cv.ensure_list, [cv.string], lambda refs: [r.strip() for r in refs if r.strip()]
             ),
         }
     ),
-    # Closed too: Kinboard reads exactly `child` and `reward`, each an id or
-    # a name. It only asks; a parent approves on Kinboard with the PIN.
+    # Closed too: Tiedenwerk reads exactly `child` and `reward`, each an id or
+    # a name. It only asks; a parent approves on Tiedenwerk with the PIN.
     SERVICE_REQUEST_REWARD: vol.Schema(
         {
             vol.Optional("entry_id"): cv.string,
@@ -223,13 +231,13 @@ SERVICE_SCHEMAS: dict[str, vol.Schema] = {
     ),
 }
 
-# Appended when Kinboard refuses one of the two services that a Kinboard
+# Appended when Tiedenwerk refuses one of the two services that a Tiedenwerk
 # release before svenger87/tiedenwerk#309 could not accept from Home Assistant
 # at all: it read other field names than RFC-001 gives, so every call was a
 # 400. The payload here is the RFC's and stays so; the hint is what tells
 # somebody it is the server that needs the update.
 _OLD_SERVER_HINT = (
-    " If Kinboard says a field is required that this call did send, Kinboard "
+    " If Tiedenwerk says a field is required that this call did send, Tiedenwerk "
     "itself is older than 1.13.0-rc.1, the first release with the fix for this "
     "service (svenger87/tiedenwerk#309), and needs updating."
 )
@@ -246,14 +254,14 @@ def _pocket_money_entry_id(hass: HomeAssistant, entity_id: str) -> str:
         or f"_{SENSOR_POCKET_MONEY_PREFIX}_" not in (reg_entry.unique_id or "")
     ):
         raise ServiceValidationError(
-            f"{entity_id} is not a Kinboard pocket money sensor. Pick one of the "
+            f"{entity_id} is not a Tiedenwerk pocket money sensor. Pick one of the "
             "sensors named \"<child> pocket money\"."
         )
     return reg_entry.config_entry_id
 
 
 def _pocket_money_person_id(hass: HomeAssistant, entry: ConfigEntry, entity_id: str) -> str:
-    """Map a pocket-money sensor to the Kinboard person it shows.
+    """Map a pocket-money sensor to the Tiedenwerk person it shows.
 
     Read back from the entity registry's unique_id, which the sensor builds as
     "<family>_pocket_money_<person_id>". The registry rather than the live
@@ -264,7 +272,7 @@ def _pocket_money_person_id(hass: HomeAssistant, entry: ConfigEntry, entity_id: 
     prefix = f"{entry.unique_id}_{SENSOR_POCKET_MONEY_PREFIX}_"
     if reg_entry is None or not (reg_entry.unique_id or "").startswith(prefix):
         raise ServiceValidationError(
-            f"{entity_id} belongs to a different Kinboard family than the one this "
+            f"{entity_id} belongs to a different Tiedenwerk family than the one this "
             "call is for."
         )
     return reg_entry.unique_id[len(prefix):]
@@ -291,7 +299,7 @@ def _add_pocket_money_payload(
 
 
 def _dismiss_attention_payload(
-    coordinator: KinboardCoordinator, data: dict[str, Any]
+    coordinator: TiedenwerkCoordinator, data: dict[str, Any]
 ) -> dict[str, Any]:
     if data.get("attention_id"):
         return dict(data)
@@ -307,10 +315,10 @@ def _dismiss_attention_payload(
         return {**data, "attention_id": top_key}
     if attention.get("count") and "top_key" not in attention:
         raise ServiceValidationError(
-            "This Kinboard does not say which attention item is on top, so there is "
-            "nothing to dismiss by default. Pass attention_id, or update Kinboard."
+            "This Tiedenwerk does not say which attention item is on top, so there is "
+            "nothing to dismiss by default. Pass attention_id, or update Tiedenwerk."
         )
-    raise ServiceValidationError("Nothing is outstanding on Kinboard, so there is nothing to dismiss.")
+    raise ServiceValidationError("Nothing is outstanding on Tiedenwerk, so there is nothing to dismiss.")
 
 
 def _async_register_services(hass: HomeAssistant) -> None:
@@ -321,7 +329,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
     async def _handle(call: ServiceCall) -> None:
         entries = hass.config_entries.async_loaded_entries(DOMAIN)
         if not entries:
-            raise HomeAssistantError("No Kinboard instance is configured.")
+            raise HomeAssistantError("No Tiedenwerk instance is configured.")
 
         # Services are domain-level but a household could in principle have
         # more than one family configured. Target explicitly when ambiguous
@@ -338,20 +346,20 @@ def _async_register_services(hass: HomeAssistant) -> None:
         if entry_id:
             entry = hass.config_entries.async_get_entry(entry_id)
             if entry is None or entry.domain != DOMAIN:
-                raise HomeAssistantError(f"Unknown Kinboard entry: {entry_id}")
+                raise HomeAssistantError(f"Unknown Tiedenwerk entry: {entry_id}")
             if entry not in entries:
                 # Now reachable without naming an entry, through a picked child
                 # whose family failed to set up; it has no client to call with.
-                raise HomeAssistantError(f"Kinboard family {entry.title} is not loaded.")
+                raise HomeAssistantError(f"Tiedenwerk family {entry.title} is not loaded.")
         elif len(entries) > 1:
             raise HomeAssistantError(
-                "More than one Kinboard family is configured — pass entry_id to "
+                "More than one Tiedenwerk family is configured — pass entry_id to "
                 "say which one this call is for."
             )
         else:
             entry = entries[0]
 
-        coordinator: KinboardCoordinator = entry.runtime_data
+        coordinator: TiedenwerkCoordinator = entry.runtime_data
         payload = {k: v for k, v in call.data.items() if k != "entry_id"}
         if call.service == SERVICE_ADD_POCKET_MONEY:
             payload = _add_pocket_money_payload(hass, entry, payload)
@@ -373,37 +381,37 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 await coordinator.client.async_call_service(
                     call.service, payload, idempotency_key=str(uuid.uuid4())
                 )
-        except KinboardAuthError as err:
+        except TiedenwerkAuthError as err:
             # Most often a scope the token does not carry. Say so, rather than
             # letting "403" reach the user.
             scope = SERVICE_REQUIRED_SCOPES.get(call.service)
             needed = f" {scope}" if scope else ""
             raise HomeAssistantError(
-                f"Kinboard rejected {call.service}: the integration token may "
+                f"Tiedenwerk rejected {call.service}: the integration token may "
                 f"lack the required scope{needed} ({err})"
             ) from err
-        except KinboardRateLimitError as err:
+        except TiedenwerkRateLimitError as err:
             wait = f" Try again in {err.retry_after} s." if err.retry_after else ""
             raise HomeAssistantError(
-                f"Kinboard is rate limiting {call.service}: too many calls in a short "
+                f"Tiedenwerk is rate limiting {call.service}: too many calls in a short "
                 f"time.{wait}"
             ) from err
-        except KinboardVersionError as err:
+        except TiedenwerkVersionError as err:
             if call.service == SERVICE_REQUEST_REWARD:
                 raise HomeAssistantError(
-                    "This Kinboard cannot take reward requests yet: it needs a release "
-                    "newer than 1.13.0-rc.14. Update Kinboard."
+                    "This Tiedenwerk cannot take reward requests yet: it needs a release "
+                    "newer than 1.13.0-rc.14. Update Tiedenwerk."
                 ) from err
-            raise HomeAssistantError(f"Kinboard call {call.service} failed: {err}") from err
-        except KinboardRequestError as err:
+            raise HomeAssistantError(f"Tiedenwerk call {call.service} failed: {err}") from err
+        except TiedenwerkRequestError as err:
             hint = (
                 _OLD_SERVER_HINT
                 if call.service in (SERVICE_ADD_POCKET_MONEY, SERVICE_DISMISS_ATTENTION)
                 else ""
             )
-            raise HomeAssistantError(f"Kinboard refused {call.service}: {err}.{hint}") from err
-        except KinboardError as err:
-            raise HomeAssistantError(f"Kinboard call {call.service} failed: {err}") from err
+            raise HomeAssistantError(f"Tiedenwerk refused {call.service}: {err}.{hint}") from err
+        except TiedenwerkError as err:
+            raise HomeAssistantError(f"Tiedenwerk call {call.service} failed: {err}") from err
 
         # A write may change what the sensors report, so refresh rather than
         # leaving HA showing stale counts until the next poll.
