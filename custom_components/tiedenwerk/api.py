@@ -235,7 +235,12 @@ class TiedenwerkClient:
         than waiting for your next poll"; ignoring it meant a consumer that had
         been offline for a few hours caught up at 100 events per minute.
         """
-        params = {"after": after_id} if after_id is not None else None
+        # names=tiedenwerk: the server sends tiedenwerk_* event types. A server
+        # from before the rename ignores the parameter and sends kinboard_*,
+        # which const.py translates, so both kinds of server work.
+        params: dict[str, Any] = {"names": "tiedenwerk"}
+        if after_id is not None:
+            params["after"] = after_id
         payload = await self._request("GET", "/events", params=params)
         if not isinstance(payload, dict):
             return {"events": [], "has_more": False}
