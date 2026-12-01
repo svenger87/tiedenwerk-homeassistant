@@ -268,3 +268,18 @@ async def test_a_409_carries_the_servers_reason_and_says_it_was_409(hass, aiocli
         await _client(hass).async_request_reward("Mia", "Kino")
     assert str(err.value) == "This child does not have enough points for that reward."
     assert err.value.status == 409
+
+
+async def test_events_ask_for_the_new_event_names(hass, aioclient_mock):
+    """The server sends kinboard_* event types unless asked for tiedenwerk_*.
+
+    Without names=tiedenwerk every event arrives under its old name and only
+    const.py's translation keeps automations working; asking keeps the wire
+    and the integration on one name.
+    """
+    aioclient_mock.get(f"{API}/events", json={"data": {"events": [], "has_more": False}}, headers=JSON)
+    await _client(hass).async_get_events(after_id=41)
+    await _client(hass).async_get_events()
+    queries = [str(call[1].query) for call in aioclient_mock.mock_calls]
+    assert queries[0] in ("after=41&names=tiedenwerk", "names=tiedenwerk&after=41")
+    assert queries[1] == "names=tiedenwerk"
