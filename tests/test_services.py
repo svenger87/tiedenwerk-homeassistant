@@ -1,7 +1,7 @@
 """add_pocket_money and dismiss_attention, down to the exact payload sent.
 
 Both were declared with RFC-001's field names from the start and both failed
-on every call, because Kinboard read different ones (svenger87/kinboard#309).
+on every call, because Kinboard read different ones (svenger87/tiedenwerk#309).
 Nothing on this side noticed, because nothing here looked at what actually
 went over the wire. These tests do — and they also pin the two shortcuts that
 make the services usable at all: picking a child by their sensor rather than
@@ -176,7 +176,7 @@ async def test_an_older_kinboard_says_it_needs_updating(hass, setup_integration,
 
     message = str(err.value)
     assert "`person` and a non-zero `amount` are required" in message
-    assert "svenger87/kinboard#309" in message
+    assert "svenger87/tiedenwerk#309" in message
 
 
 # -- dismiss_attention ------------------------------------------------------

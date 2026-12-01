@@ -6,19 +6,19 @@
        to be the one that reads on a dark background. logo.png is dark ink on
        transparency: correct on GitHub in light mode, invisible in HACS. -->
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/svenger87/kinboard-homeassistant/main/custom_components/kinboard/brand/logo.png">
-    <img src="https://raw.githubusercontent.com/svenger87/kinboard-homeassistant/main/custom_components/kinboard/brand/dark_logo.png" alt="Tiedenwerk for Home Assistant" width="420">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/svenger87/tiedenwerk-homeassistant/main/custom_components/kinboard/brand/logo.png">
+    <img src="https://raw.githubusercontent.com/svenger87/tiedenwerk-homeassistant/main/custom_components/kinboard/brand/dark_logo.png" alt="Tiedenwerk for Home Assistant" width="420">
   </picture>
 </p>
 
 <p align="center">
-  Connects <a href="https://github.com/svenger87/kinboard">Tiedenwerk</a> — a self-hosted family dashboard — to Home Assistant.
+  Connects <a href="https://github.com/svenger87/tiedenwerk">Tiedenwerk</a> — a self-hosted family dashboard — to Home Assistant.
 </p>
 
 <p align="center">
   <!-- Absolute URL for the same reason as the logo above. The banner is dark,
        so it reads on GitHub in either theme and in HACS. -->
-  <img src="https://raw.githubusercontent.com/svenger87/kinboard-homeassistant/main/assets/tiedenwerk-homeassistant-banner.png" alt="" width="640">
+  <img src="https://raw.githubusercontent.com/svenger87/tiedenwerk-homeassistant/main/assets/tiedenwerk-homeassistant-banner.png" alt="" width="640">
 </p>
 
 ---
@@ -44,7 +44,7 @@ Home Assistant gains what the family has on today, the family calendar, and the 
         message: "It's {{ states('sensor.kinboard_next_birthday') }}'s birthday today."
 ```
 
-Eleven more, ready to paste, in **[`examples/`](https://github.com/svenger87/kinboard-homeassistant/tree/main/examples)** — each one loaded
+Eleven more, ready to paste, in **[`examples/`](https://github.com/svenger87/tiedenwerk-homeassistant/tree/main/examples)** — each one loaded
 into a real Home Assistant by the test suite on every CI run.
 
 ## Requirements
@@ -56,7 +56,7 @@ into a real Home Assistant by the test suite on every CI run.
 
 Not yet in HACS's default list. Add it as a custom repository:
 
-**HACS → ⋮ → Custom repositories** → `svenger87/kinboard-homeassistant`, category **Integration** → install → restart Home Assistant.
+**HACS → ⋮ → Custom repositories** → `svenger87/tiedenwerk-homeassistant`, category **Integration** → install → restart Home Assistant.
 
 Then **Settings → Devices & Services → Add Integration → Tiedenwerk**, and give it:
 
@@ -152,7 +152,7 @@ actions:
   - action: kinboard.dismiss_attention
 ```
 
-Both need **Tiedenwerk 1.13.0-rc.1 or newer**, the first release with the fix for [svenger87/kinboard#309](https://github.com/svenger87/kinboard/issues/309). Earlier versions read different field names and refuse every call from Home Assistant; the error now says that it is Tiedenwerk that needs updating. The attention sensor's `top_key` and `items` likewise appear only once Tiedenwerk sends them — an older one gives you `count` and `top`.
+Both need **Tiedenwerk 1.13.0-rc.1 or newer**, the first release with the fix for [svenger87/tiedenwerk#309](https://github.com/svenger87/tiedenwerk/issues/309). Earlier versions read different field names and refuse every call from Home Assistant; the error now says that it is Tiedenwerk that needs updating. The attention sensor's `top_key` and `items` likewise appear only once Tiedenwerk sends them — an older one gives you `count` and `top`.
 
 **`show_camera`** — puts a camera full screen on the wall displays, live and muted, and pushes it to the family's phones; the displays go back on their own. `camera` is the camera's id or its exact name from Tiedenwerk's **Settings → Cameras**. `duration` is 5 to 300 seconds, 60 when left out. `target_devices` — screen ids or exact names — picks other screens than the wall displays. Tiedenwerk allows five calls in ten minutes per token, so an automation stuck in a loop cannot keep taking over the walls. Needs `announcements:write` and **Tiedenwerk 1.13.0-rc.6 or newer**.
 
@@ -234,7 +234,7 @@ docker logs kinboard-webapp 2>&1 | grep <reference>
 
 ## Contributing
 
-The entity, service and event names are a published contract, frozen in [`const.py`](https://github.com/svenger87/kinboard-homeassistant/tree/main/custom_components/kinboard/const.py) and mirrored by Tiedenwerk's OpenAPI spec, which is checked against its implementation on every CI run. Add freely; never repurpose a name that exists — somebody's automation depends on it.
+The entity, service and event names are a published contract, frozen in [`const.py`](https://github.com/svenger87/tiedenwerk-homeassistant/tree/main/custom_components/kinboard/const.py) and mirrored by Tiedenwerk's OpenAPI spec, which is checked against its implementation on every CI run. Add freely; never repurpose a name that exists — somebody's automation depends on it.
 
 ## Licence
 

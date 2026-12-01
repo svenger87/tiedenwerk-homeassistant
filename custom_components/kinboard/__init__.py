@@ -224,14 +224,14 @@ SERVICE_SCHEMAS: dict[str, vol.Schema] = {
 }
 
 # Appended when Kinboard refuses one of the two services that a Kinboard
-# release before svenger87/kinboard#309 could not accept from Home Assistant
+# release before svenger87/tiedenwerk#309 could not accept from Home Assistant
 # at all: it read other field names than RFC-001 gives, so every call was a
 # 400. The payload here is the RFC's and stays so; the hint is what tells
 # somebody it is the server that needs the update.
 _OLD_SERVER_HINT = (
     " If Kinboard says a field is required that this call did send, Kinboard "
     "itself is older than 1.13.0-rc.1, the first release with the fix for this "
-    "service (svenger87/kinboard#309), and needs updating."
+    "service (svenger87/tiedenwerk#309), and needs updating."
 )
 
 

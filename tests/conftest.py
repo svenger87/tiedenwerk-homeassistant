@@ -75,7 +75,7 @@ SUMMARY: dict[str, Any] = {
     "display_mode": "morning",
     "attention_required": True,
     # A sibling of attention_required, shaped as the server sends it since
-    # svenger87/kinboard#309: `top_key` and `items` were added then, to the
+    # svenger87/tiedenwerk#309: `top_key` and `items` were added then, to the
     # older {count, top}.
     "attention": {
         "count": 2,
@@ -93,7 +93,7 @@ SUMMARY: dict[str, Any] = {
 
 
 # GET /rewards, as api.async_get_rewards hands it up: shaped like the live
-# endpoint (svenger87/kinboard#374). Mia grows with points, Ben with saved money.
+# endpoint (svenger87/tiedenwerk#374). Mia grows with points, Ben with saved money.
 REWARDS: dict[str, Any] = {
     "children": [
         {
