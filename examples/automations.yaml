@@ -236,7 +236,7 @@
     on top — the item binary_sensor.kinboard_attention_required names in its
     `top` and `top_key` attributes. The spoken title comes from `top`, read
     before the call, so it names the item that was actually dismissed.
-    Needs Kinboard with the fix for svenger87/kinboard#309.
+    Needs Kinboard with the fix for svenger87/tiedenwerk#309.
   mode: single
   triggers:
     - trigger: state

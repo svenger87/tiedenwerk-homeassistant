@@ -281,7 +281,7 @@ async def test_a_child_given_a_creature_later_gets_sensors_on_the_next_poll(hass
 
 
 async def test_shop_purchases_show_once_kinboard_sends_them(hass, setup_integration):
-    """Kinboard's shop (svenger87/kinboard#375) adds `purchased`; before it, no attribute."""
+    """Kinboard's shop (svenger87/tiedenwerk#375) adds `purchased`; before it, no attribute."""
     assert "purchased" not in _state(hass, "points_child-1").attributes
     coordinator = setup_integration.runtime_data
     shop = deepcopy(REWARDS)

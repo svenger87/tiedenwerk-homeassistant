@@ -1,12 +1,12 @@
 {
   "domain": "kinboard",
-  "name": "Kinboard",
+  "name": "Tiedenwerk",
   "codeowners": ["@svenger87"],
   "config_flow": true,
-  "documentation": "https://github.com/svenger87/kinboard-homeassistant",
+  "documentation": "https://github.com/svenger87/tiedenwerk-homeassistant",
   "integration_type": "service",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/svenger87/kinboard-homeassistant/issues",
+  "issue_tracker": "https://github.com/svenger87/tiedenwerk-homeassistant/issues",
   "requirements": [],
   "version": "1.3.0"
 }

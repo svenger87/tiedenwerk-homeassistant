@@ -108,7 +108,7 @@ class KinboardConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(info["family_id"])
                 self._abort_if_unique_id_configured(updates=dict(user_input))
                 return self.async_create_entry(
-                    title=info.get("family_name") or "Kinboard",
+                    title=info.get("family_name") or "Tiedenwerk",
                     data=user_input,
                 )
 

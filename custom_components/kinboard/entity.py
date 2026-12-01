@@ -34,7 +34,7 @@ class KinboardEntity(CoordinatorEntity[KinboardCoordinator]):
             name="Kinboard",
             # The family name stays visible here instead.
             model=coordinator.entry.title,
-            manufacturer="Kinboard",
+            manufacturer="Tiedenwerk",
             configuration_url=coordinator.client.base_url,
             sw_version=(coordinator.data or {}).get("version"),
         )
