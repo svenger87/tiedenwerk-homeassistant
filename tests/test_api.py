@@ -280,6 +280,5 @@ async def test_events_ask_for_the_new_event_names(hass, aioclient_mock):
     aioclient_mock.get(f"{API}/events", json={"data": {"events": [], "has_more": False}}, headers=JSON)
     await _client(hass).async_get_events(after_id=41)
     await _client(hass).async_get_events()
-    queries = [str(call[1].query) for call in aioclient_mock.mock_calls]
-    assert queries[0] in ("after=41&names=tiedenwerk", "names=tiedenwerk&after=41")
-    assert queries[1] == "names=tiedenwerk"
+    queries = [dict(call[1].query) for call in aioclient_mock.mock_calls]
+    assert queries == [{"names": "tiedenwerk", "after": "41"}, {"names": "tiedenwerk"}]
