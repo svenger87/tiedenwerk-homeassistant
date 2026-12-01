@@ -51,6 +51,15 @@ async def test_happy_path_creates_one_entry_per_family(hass):
     assert result["result"].unique_id == FAMILY_ID
 
 
+async def test_a_family_without_a_name_is_titled_tiedenwerk(hass):
+    """The fallback title is only ever given to a new entry; an existing one
+    keeps the title it was created with. Entity ids do not come from it."""
+    with patch("custom_components.kinboard.async_setup_entry", return_value=True):
+        result = await _submit(hass, return_value={**INFO, "family_name": None})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Tiedenwerk"
+
+
 @pytest.mark.parametrize(
     ("version", "accepted"),
     [

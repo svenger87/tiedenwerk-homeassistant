@@ -1,6 +1,6 @@
 {
   "domain": "kinboard",
-  "name": "Kinboard",
+  "name": "Tiedenwerk",
   "codeowners": ["@svenger87"],
   "config_flow": true,
   "documentation": "https://github.com/svenger87/kinboard-homeassistant",

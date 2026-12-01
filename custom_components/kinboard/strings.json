@@ -2,40 +2,40 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to Kinboard",
-        "description": "Enter the address of your Kinboard instance and an integration token. Create the token in Kinboard under Settings → Integrations. It is shown only once.",
+        "title": "Connect to Tiedenwerk",
+        "description": "Enter the address of your Tiedenwerk instance and an integration token. Create the token in Tiedenwerk under Settings → Integrations. It is shown only once.",
         "data": {
-          "base_url": "Kinboard address",
+          "base_url": "Tiedenwerk address",
           "token": "Integration token"
         }
       },
       "reauth_confirm": {
-        "title": "Kinboard token no longer accepted",
-        "description": "The token for {base_url} was revoked, rotated or has expired. Create a new one in Kinboard under Settings → Integrations.",
+        "title": "Tiedenwerk token no longer accepted",
+        "description": "The token for {base_url} was revoked, rotated or has expired. Create a new one in Tiedenwerk under Settings → Integrations.",
         "data": {
           "token": "Integration token"
         }
       },
       "reconfigure": {
-        "title": "Change the Kinboard connection",
+        "title": "Change the Tiedenwerk connection",
         "description": "Point Home Assistant at a different address, or replace the token. It must be the same family.",
         "data": {
-          "base_url": "Kinboard address",
+          "base_url": "Tiedenwerk address",
           "token": "Integration token"
         }
       }
     },
     "error": {
-      "cannot_connect": "Could not reach Kinboard at that address. Check the address and that the instance is running.",
-      "invalid_auth": "Kinboard rejected this token. Check it was copied in full and has not been revoked.",
+      "cannot_connect": "Could not reach Tiedenwerk at that address. Check the address and that the instance is running.",
+      "invalid_auth": "Tiedenwerk rejected this token. Check it was copied in full and has not been revoked.",
       "missing_scope": "This token cannot read family data. Recreate it with at least the family:read scope.",
-      "unsupported_version": "This Kinboard is older than 1.9.0 and does not provide the Integration API. Upgrade Kinboard first.",
+      "unsupported_version": "This Tiedenwerk is older than 1.9.0 and does not provide the Integration API. Upgrade Tiedenwerk first.",
       "unknown": "Unexpected error. Check the Home Assistant log for details."
     },
     "abort": {
-      "already_configured": "This Kinboard family is already set up.",
-      "reauth_successful": "Kinboard reconnected.",
-      "wrong_family": "That Kinboard belongs to a different family. Add it as a separate integration instead."
+      "already_configured": "This Tiedenwerk family is already set up.",
+      "reauth_successful": "Tiedenwerk reconnected.",
+      "wrong_family": "That Tiedenwerk belongs to a different family. Add it as a separate integration instead."
     }
   },
   "entity": {
@@ -91,7 +91,7 @@
   "services": {
     "add_shopping_item": {
       "name": "Add shopping item",
-      "description": "Adds an item to the Kinboard shopping list.",
+      "description": "Adds an item to the Tiedenwerk shopping list.",
       "fields": {
         "name": {
           "name": "Name",
@@ -99,17 +99,17 @@
         },
         "quantity": {
           "name": "Quantity",
-          "description": "How much, as free text. Accepted for the future; Kinboard does not store it yet."
+          "description": "How much, as free text. Accepted for the future; Tiedenwerk does not store it yet."
         },
         "category": {
           "name": "Category",
-          "description": "A shopping list category. Accepted for the future; Kinboard does not store it yet."
+          "description": "A shopping list category. Accepted for the future; Tiedenwerk does not store it yet."
         }
       }
     },
     "create_task": {
       "name": "Create task",
-      "description": "Creates a task on the Kinboard task list.",
+      "description": "Creates a task on the Tiedenwerk task list.",
       "fields": {
         "title": {
           "name": "Title",
@@ -117,21 +117,21 @@
         },
         "person_id": {
           "name": "Person ID",
-          "description": "The Kinboard person the task is assigned to. Leave empty for the whole family."
+          "description": "The Tiedenwerk person the task is assigned to. Leave empty for the whole family."
         },
         "due_at": {
           "name": "Due",
-          "description": "The day the task is due. Kinboard keeps the date and drops any time."
+          "description": "The day the task is due. Tiedenwerk keeps the date and drops any time."
         },
         "priority": {
           "name": "Priority",
-          "description": "From 0 to 100. Accepted for the future; Kinboard does not store it yet."
+          "description": "From 0 to 100. Accepted for the future; Tiedenwerk does not store it yet."
         }
       }
     },
     "create_note": {
       "name": "Create note",
-      "description": "Pins a note to the Kinboard board.",
+      "description": "Pins a note to the Tiedenwerk board.",
       "fields": {
         "text": {
           "name": "Text",
@@ -139,17 +139,17 @@
         },
         "expires_at": {
           "name": "Expires",
-          "description": "When the note should disappear. Accepted for the future; Kinboard does not store it yet."
+          "description": "When the note should disappear. Accepted for the future; Tiedenwerk does not store it yet."
         },
         "color": {
           "name": "Color",
-          "description": "The note's color. Accepted for the future; Kinboard does not store it yet."
+          "description": "The note's color. Accepted for the future; Tiedenwerk does not store it yet."
         }
       }
     },
     "show_announcement": {
       "name": "Show announcement",
-      "description": "Shows an announcement on Kinboard's screens. Not available yet: Kinboard answers \"not implemented\".",
+      "description": "Shows an announcement on Tiedenwerk's screens. Not available yet: Tiedenwerk answers \"not implemented\".",
       "fields": {
         "title": {
           "name": "Title",
@@ -169,13 +169,13 @@
         },
         "target_devices": {
           "name": "Devices",
-          "description": "Which Kinboard screens to show it on. Leave empty for all of them."
+          "description": "Which Tiedenwerk screens to show it on. Leave empty for all of them."
         }
       }
     },
     "activate_context": {
       "name": "Activate context",
-      "description": "Switches Kinboard into a context, such as a holiday mode. Not available yet: Kinboard answers \"not implemented\".",
+      "description": "Switches Tiedenwerk into a context, such as a holiday mode. Not available yet: Tiedenwerk answers \"not implemented\".",
       "fields": {
         "context_id": {
           "name": "Context ID",
@@ -189,7 +189,7 @@
     },
     "dismiss_attention": {
       "name": "Dismiss attention item",
-      "description": "Dismisses something Kinboard is asking the family to look at. Leave the ID empty to dismiss the top item.",
+      "description": "Dismisses something Tiedenwerk is asking the family to look at. Leave the ID empty to dismiss the top item.",
       "fields": {
         "attention_id": {
           "name": "Attention item key",
@@ -207,7 +207,7 @@
         },
         "person_id": {
           "name": "Person ID",
-          "description": "The child's Kinboard person ID, for automations that already have it. Use this or the child's sensor, not both."
+          "description": "The child's Tiedenwerk person ID, for automations that already have it. Use this or the child's sensor, not both."
         },
         "amount": {
           "name": "Amount",
@@ -221,51 +221,51 @@
     },
     "refresh_integration": {
       "name": "Refresh integration",
-      "description": "Asks Kinboard to re-check what needs the family's attention now, instead of waiting for its next scheduled run.",
+      "description": "Asks Tiedenwerk to re-check what needs the family's attention now, instead of waiting for its next scheduled run.",
       "fields": {
         "integration_id": {
           "name": "Integration ID",
-          "description": "Which integration to refresh. Reserved: Kinboard currently re-checks everything."
+          "description": "Which integration to refresh. Reserved: Tiedenwerk currently re-checks everything."
         }
       }
     },
     "show_camera": {
       "name": "Show camera",
-      "description": "Puts a camera full screen on Kinboard's wall displays, live and muted, and sends a push to the family's phones. The displays go back on their own.",
+      "description": "Puts a camera full screen on Tiedenwerk's wall displays, live and muted, and sends a push to the family's phones. The displays go back on their own.",
       "fields": {
         "camera": {
           "name": "Camera",
-          "description": "The camera's ID or its exact name, as Kinboard shows it under Settings → Cameras."
+          "description": "The camera's ID or its exact name, as Tiedenwerk shows it under Settings → Cameras."
         },
         "duration": {
           "name": "Duration",
-          "description": "How long to show it, in seconds. Leave empty for Kinboard's default of 60."
+          "description": "How long to show it, in seconds. Leave empty for Tiedenwerk's default of 60."
         },
         "target_devices": {
           "name": "Devices",
-          "description": "Which Kinboard screens show it, by device ID or exact name. Leave empty for every wall display."
+          "description": "Which Tiedenwerk screens show it, by device ID or exact name. Leave empty for every wall display."
         }
       }
     },
     "request_reward": {
       "name": "Request reward",
-      "description": "Asks for a reward for a child, as the child's own \"Redeem\" on Kinboard does. It only asks: nothing is spent until a parent approves it on Kinboard with the settings PIN, and a parent may decline it. The family's phones are told.",
+      "description": "Asks for a reward for a child, as the child's own \"Redeem\" on Tiedenwerk does. It only asks: nothing is spent until a parent approves it on Tiedenwerk with the settings PIN, and a parent may decline it. The family's phones are told.",
       "fields": {
         "child": {
           "name": "Child",
-          "description": "The child's name as Kinboard shows it, or their Kinboard person ID."
+          "description": "The child's name as Tiedenwerk shows it, or their Tiedenwerk person ID."
         },
         "reward": {
           "name": "Reward",
-          "description": "The reward's title as listed in Kinboard under Settings → Creatures & rewards, or its ID."
+          "description": "The reward's title as listed in Tiedenwerk under Settings → Creatures & rewards, or its ID."
         }
       }
     }
   },
   "issues": {
     "show_camera_forbidden": {
-      "title": "Kinboard cannot show the doorbell camera",
-      "description": "{doorbell} rang, but Kinboard ({family}) refused to put its camera on the screens: the integration token does not have the \"send messages\" permission (`announcements:write`). In Kinboard, under Settings → Integrations, create a token that has it, then enter it here with Reconfigure. This message goes away by itself the next time a doorbell shows its camera."
+      "title": "Tiedenwerk cannot show the doorbell camera",
+      "description": "{doorbell} rang, but Tiedenwerk ({family}) refused to put its camera on the screens: the integration token does not have the \"send messages\" permission (`announcements:write`). In Tiedenwerk, under Settings → Integrations, create a token that has it, then enter it here with Reconfigure. This message goes away by itself the next time a doorbell shows its camera."
     }
   }
 }
