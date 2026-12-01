@@ -279,7 +279,7 @@
     },
     "renamed_from_kinboard": {
       "title": "Kinboard is now Tiedenwerk: update your automations",
-      "description": "Your Kinboard setup was taken over by the Tiedenwerk integration, with its entities, their history and your settings. The names changed, and anything that still uses the old ones will stop working:\n\n**Entity ids**\n{entities}\n\n**Actions:** `kinboard.<name>` is now `tiedenwerk.<name>`, for example `kinboard.add_shopping_item` → `tiedenwerk.add_shopping_item`.\n\n**Events:** `kinboard_<name>` is now `tiedenwerk_<name>`, for example `kinboard_task_completed` → `tiedenwerk_task_completed`.\n\n**Still using the old names**\n{references}\n\nThis list is checked again every time Home Assistant starts. Template sensors, Node-RED and other add-ons are not checked: search them for `kinboard` yourself. Ignore this notice once you are done."
+      "description": "Your Kinboard setup was taken over by the Tiedenwerk integration, with its entities, their history and your settings. The names changed, and anything that still uses the old ones will stop working:\n\n**Entity ids**\n{entities}\n\n**Actions** start with `tiedenwerk.` instead of `kinboard.`, for example `kinboard.add_shopping_item` → `tiedenwerk.add_shopping_item`.\n\n**Events** start with `tiedenwerk_` instead of `kinboard_`, for example `kinboard_task_completed` → `tiedenwerk_task_completed`.\n\n**Still using the old names**\n{references}\n\nThis list is checked again every time Home Assistant starts. Template sensors, Node-RED and other add-ons are not checked: search them for `kinboard` yourself. Ignore this notice once you are done."
     },
     "legacy_folder": {
       "title": "Remove the old Kinboard integration folder",
