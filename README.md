@@ -85,6 +85,8 @@ A call made without the matching scope fails with a message that says so, rather
 
 ## What you get
 
+> **Why everything here still says `kinboard`.** Tiedenwerk was called Kinboard until December 2026. Entity ids (`sensor.kinboard_…`), service names (`kinboard.add_shopping_item`, …) and the integration's domain keep the old name on purpose: automations, scripts and dashboards refer to them, and Home Assistant would treat renamed entities as new ones, leaving every existing reference pointing at nothing. New installs get the same ids, so the examples here work everywhere.
+
 ### Sensors
 
 | Entity | Shows | Also carries |
