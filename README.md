@@ -78,10 +78,11 @@ Tick only what the integration needs. Nothing is granted by default, and **no pe
 | `family:read` | every sensor, and the calendar — the minimum |
 | `events:read` | the events on the Home Assistant bus |
 | `shopping:write` | the shopping to-do list, `tiedenwerk.add_shopping_item` |
-| `tasks:write` | the task to-do list, `tiedenwerk.create_task`, `tiedenwerk.add_pocket_money`, `tiedenwerk.dismiss_attention` |
+| `tasks:write` | the task to-do list, `tiedenwerk.create_task`, `tiedenwerk.dismiss_attention` |
 | `notes:write` | `tiedenwerk.create_note` |
 | `announcements:write` | `tiedenwerk.show_camera` and [doorbells](#doorbells) — shown in Tiedenwerk as *send messages* |
 | `pocket_money:write` | `tiedenwerk.request_reward` — it only asks; a parent approves on Tiedenwerk with the PIN |
+| `pocket_money:manage` | `tiedenwerk.add_pocket_money` — books at once, with no parent confirming. Needs Tiedenwerk 1.52 or newer; before that the service used `tasks:write` |
 
 A call made without the matching scope fails with a message that says so, rather than a bare `403`.
 

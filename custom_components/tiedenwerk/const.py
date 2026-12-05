@@ -117,7 +117,7 @@ SERVICE_REQUIRED_SCOPES: Final[dict[str, str]] = {
     SERVICE_SHOW_ANNOUNCEMENT: "announcements:write",
     SERVICE_ACTIVATE_CONTEXT: "announcements:write",
     SERVICE_DISMISS_ATTENTION: "tasks:write",
-    SERVICE_ADD_POCKET_MONEY: "tasks:write",
+    SERVICE_ADD_POCKET_MONEY: "pocket_money:manage",
     SERVICE_REFRESH_INTEGRATION: "family:read",
     SERVICE_SHOW_CAMERA: "announcements:write",
     SERVICE_REQUEST_REWARD: "pocket_money:write",
