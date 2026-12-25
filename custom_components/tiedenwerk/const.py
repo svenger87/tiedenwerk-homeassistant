@@ -197,6 +197,10 @@ def bus_event_type(wire_type: object) -> object:
     return wire_type
 
 
+# What GET /events asks of the token, and the repair issue raised without it.
+EVENTS_SCOPE: Final = "events:read"
+ISSUE_EVENTS_FORBIDDEN: Final = "events_forbidden"
+
 # Storage key for the event cursor. The coordinator records the last
 # domain_events id it processed so a restart of either system resumes rather
 # than replays — an explicit acceptance criterion of RFC-001 section 7.

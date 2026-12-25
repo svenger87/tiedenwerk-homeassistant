@@ -38,6 +38,7 @@ from .const import (
     CONF_BASE_URL,
     CONF_TOKEN,
     DOMAIN,
+    ISSUE_EVENTS_FORBIDDEN,
     ISSUE_SHOW_CAMERA_FORBIDDEN,
     SENSOR_POCKET_MONEY_PREFIX,
     SERVICE_ACTIVATE_CONTEXT,
@@ -119,6 +120,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TiedenwerkConfigEntry) -
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Drop the repair issues a removed family can no longer fix."""
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_SHOW_CAMERA_FORBIDDEN}_{entry.entry_id}")
+    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_EVENTS_FORBIDDEN}_{entry.entry_id}")
     if not [e for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != entry.entry_id]:
         ir.async_delete_issue(hass, DOMAIN, ISSUE_RENAMED)
 

@@ -20,7 +20,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.tiedenwerk.api import TiedenwerkRequestError
 from custom_components.tiedenwerk.const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
 
-from .conftest import FAMILY_ID, SUMMARY
+from .conftest import FAMILY_ID, INFO, SUMMARY
 
 
 def _entity_id(hass, platform: str, key: str) -> str:
@@ -142,6 +142,7 @@ async def test_the_picked_child_chooses_the_family(hass, setup_integration, mock
     """
     other_client = AsyncMock()
     other_client.base_url = "http://other.test"
+    other_client.async_get_info.return_value = INFO
     other_client.async_get_summary.return_value = SUMMARY
     other_client.async_get_events.return_value = {"events": [], "has_more": False}
     other_client.async_get_calendar_events.return_value = []

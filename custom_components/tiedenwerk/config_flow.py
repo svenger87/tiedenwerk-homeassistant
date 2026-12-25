@@ -24,7 +24,14 @@ from .api import (
     TiedenwerkConnectionError,
     TiedenwerkVersionError,
 )
-from .const import CONF_BASE_URL, CONF_TOKEN, DOMAIN, MIN_TIEDENWERK_VERSION
+from .const import (
+    CONF_BASE_URL,
+    CONF_TOKEN,
+    DOMAIN,
+    EVENTS_SCOPE,
+    MIN_TIEDENWERK_VERSION,
+    SERVICE_REQUIRED_SCOPES,
+)
 from .migration import CONF_LEGACY_ENTRY_ID, LEGACY_DOMAIN, entries_to_import
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,10 +58,11 @@ STEP_USER_SCHEMA = vol.Schema(
     }
 )
 
-# Reading is the floor: without it there is nothing to show. Write scopes are
-# reported as a warning, not an error, because an install that only publishes
-# entities to HA is a legitimate configuration.
+# Reading is the floor: without it there is nothing to show. The others are
+# listed once setup is done, not refused, because an install that only
+# publishes entities to HA is a legitimate configuration.
 REQUIRED_SCOPES = {"family:read"}
+OPTIONAL_SCOPES = {EVENTS_SCOPE, *SERVICE_REQUIRED_SCOPES.values()} - REQUIRED_SCOPES
 
 
 class TiedenwerkConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -161,9 +169,14 @@ class TiedenwerkConfigFlow(ConfigFlow, domain=DOMAIN):
                 # reached over Tailscale and over the LAN is one instance.
                 await self.async_set_unique_id(info["family_id"])
                 self._abort_if_unique_id_configured(updates=dict(user_input))
+                missing = sorted(OPTIONAL_SCOPES - set(info.get("scopes") or []))
                 return self.async_create_entry(
                     title=info.get("family_name") or "Tiedenwerk",
                     data=user_input,
+                    description="missing_scopes" if missing else None,
+                    description_placeholders={
+                        "scopes": ", ".join(f"`{scope}`" for scope in missing)
+                    },
                 )
 
         return self.async_show_form(

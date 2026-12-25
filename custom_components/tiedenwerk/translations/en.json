@@ -46,6 +46,9 @@
       "wrong_family": "That Tiedenwerk belongs to a different family. Add it as a separate integration instead.",
       "legacy_entry_gone": "The Kinboard setup is no longer there to take over. Add Tiedenwerk with its address and a token instead.",
       "already_in_progress": "This Tiedenwerk family is already being set up."
+    },
+    "create_entry": {
+      "missing_scopes": "Tiedenwerk is connected. The token does not have these permissions, so whatever needs them will not work: {scopes}. That is fine if you do not use it. Otherwise create a token that has them in Tiedenwerk under Settings → Integrations, and enter it here with Reconfigure."
     }
   },
   "entity": {
@@ -276,6 +279,10 @@
     "show_camera_forbidden": {
       "title": "Tiedenwerk cannot show the doorbell camera",
       "description": "{doorbell} rang, but Tiedenwerk ({family}) refused to put its camera on the screens: the integration token does not have the \"send messages\" permission (`announcements:write`). In Tiedenwerk, under Settings → Integrations, create a token that has it, then enter it here with Reconfigure. This message goes away by itself the next time a doorbell shows its camera."
+    },
+    "events_forbidden": {
+      "title": "Tiedenwerk events do not reach Home Assistant",
+      "description": "The integration token for Tiedenwerk ({family}) does not have the permission to read events (`events:read`), so automations that trigger on a `tiedenwerk_*` event never run. In Tiedenwerk, under Settings → Integrations, create a token that has it, then enter it here with Reconfigure. This message then goes away by itself. If you do not use Tiedenwerk's events, ignore it."
     },
     "renamed_from_kinboard": {
       "title": "Kinboard is now Tiedenwerk: update your automations",

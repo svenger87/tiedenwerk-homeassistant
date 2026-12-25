@@ -33,9 +33,9 @@ class TiedenwerkAuthError(TiedenwerkError):
     Separate from TiedenwerkConnectionError because the config flow must react
     differently: a bad token needs reauth, an unreachable host needs a retry.
 
-    `status` keeps 401 (the token is not accepted) apart from 403 (it is, but
-    lacks the scope). The config flow treats both alike; the doorbell watcher
-    does not, because only a 403 is fixed by ticking a permission.
+    `status` is the HTTP status. Tiedenwerk answers 401 for a dead token and
+    for a missing scope alike, so a 401 on its own does not say which it was;
+    `async_scope_is_missing` does.
     """
 
     def __init__(self, message: str, status: int | None = None) -> None:
@@ -380,3 +380,23 @@ class TiedenwerkClient:
             json={"child": child, "reward": reward},
             idempotency_key=idempotency_key or str(uuid.uuid4()),
         )
+
+
+async def async_scope_is_missing(
+    client: TiedenwerkClient, err: TiedenwerkAuthError, scope: str
+) -> bool:
+    """Whether a refused call was about the permission, not the token.
+
+    Tiedenwerk answers 401 for both, so the status cannot tell. /info can: any
+    live token may read it, and it lists the token's scopes.
+    """
+    if err.status == 403:
+        return True
+    try:
+        info = await client.async_get_info() or {}
+    except TiedenwerkError:
+        # The token is dead, or Tiedenwerk is unreachable: not a missing scope
+        # as far as anybody can tell.
+        return False
+    scopes = info.get("scopes")
+    return isinstance(scopes, list) and scope not in scopes
