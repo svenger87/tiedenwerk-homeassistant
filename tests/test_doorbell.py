@@ -294,6 +294,32 @@ async def test_a_missing_scope_raises_a_repair_that_clears_on_success(
 async def test_a_dead_token_is_left_to_reauth(hass, doorbells, mock_client):
     """401 is the coordinator's business; the repair is about a missing permission."""
     mock_client.async_show_camera.side_effect = TiedenwerkAuthError("nope", status=401)
+    # A dead token cannot read /info either.
+    mock_client.async_get_info.side_effect = TiedenwerkAuthError("nope", status=401)
+    await _ring(hass)
+    assert _issue(hass, doorbells) is None
+
+
+async def test_a_401_from_a_live_token_without_the_scope_raises_the_repair(
+    hass, doorbells, mock_client, caplog
+):
+    """Tiedenwerk answers 401, not 403, for a missing scope."""
+    mock_client.async_show_camera.side_effect = TiedenwerkAuthError("nope", status=401)
+    mock_client.async_get_info.return_value = {"scopes": ["family:read", "events:read"]}
+
+    await _ring(hass)
+
+    issue = _issue(hass, doorbells)
+    assert issue is not None
+    assert issue.translation_key == "show_camera_forbidden"
+    assert any("announcements:write" in r.getMessage() for r in _our_warnings(caplog))
+
+
+async def test_a_401_from_a_token_that_has_the_scope_is_not_called_a_missing_permission(
+    hass, doorbells, mock_client
+):
+    mock_client.async_show_camera.side_effect = TiedenwerkAuthError("nope", status=401)
+    mock_client.async_get_info.return_value = {"scopes": ["family:read", "announcements:write"]}
     await _ring(hass)
     assert _issue(hass, doorbells) is None
 

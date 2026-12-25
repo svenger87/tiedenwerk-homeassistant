@@ -23,6 +23,8 @@ INFO: dict[str, Any] = {
     "family_id": FAMILY_ID,
     "family_name": "Testfamilie",
     "scopes": ["family:read", "events:read", "shopping:write", "tasks:write"],
+    # The newest event's id; 0 is a family that has none yet.
+    "cursor": 0,
 }
 
 # Shaped like the real endpoint, including the two shapes a sensor has to cope

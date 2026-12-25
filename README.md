@@ -222,7 +222,9 @@ Fired on the Home Assistant bus, so an automation can trigger on `platform: even
 
 These come from **database triggers in Tiedenwerk**, not from its API layer — so a task ticked on the kitchen tablet fires one exactly as an API call does. Most of Tiedenwerk's screens write straight to the database, and events raised in the API layer would have missed nearly all of them.
 
-Delivery is resumable: the integration remembers the last event it processed, so a restart of either system loses nothing.
+Delivery is resumable: the integration remembers the last event it processed, so a restart of either system loses nothing. A newly added integration starts with what happens from then on, not with the events Tiedenwerk still keeps from the last weeks.
+
+If the token lacks `events:read`, **Settings → Repairs** says so, and no events are asked for until you enter another token.
 
 ## Troubleshooting
 

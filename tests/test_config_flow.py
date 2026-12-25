@@ -159,3 +159,32 @@ async def test_reconfigure_refuses_a_different_family(hass, config_entry):
     assert result["reason"] == "wrong_family"
     # Untouched.
     assert config_entry.data[CONF_BASE_URL] == "http://tiedenwerk.test"
+
+
+async def test_setup_lists_the_permissions_the_token_lacks(hass):
+    """Not an error: a token that only reads is a legitimate one."""
+    with patch("custom_components.tiedenwerk.async_setup_entry", return_value=True):
+        result = await _submit(hass, return_value={**INFO, "scopes": ["family:read", "tasks:write"]})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["description"] == "missing_scopes"
+    listed = result["description_placeholders"]["scopes"]
+    assert "`events:read`" in listed
+    assert "`shopping:write`" in listed
+    assert "tasks:write" not in listed
+    assert "family:read" not in listed
+
+
+async def test_setup_says_nothing_about_permissions_when_all_are_there(hass):
+    with patch("custom_components.tiedenwerk.async_setup_entry", return_value=True):
+        result = await _submit(
+            hass,
+            return_value={
+                **INFO,
+                "scopes": [
+                    "family:read", "events:read", "shopping:write", "tasks:write", "notes:write",
+                    "announcements:write", "pocket_money:write", "pocket_money:manage",
+                ],
+            },
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["description"] is None

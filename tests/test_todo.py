@@ -7,12 +7,14 @@ sensibly on their own and disagreed at the seam.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_component import async_update_entity
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.tiedenwerk.api import TiedenwerkConnectionError
 from custom_components.tiedenwerk.const import DOMAIN
@@ -142,3 +144,20 @@ async def test_a_malformed_row_does_not_take_the_list_down(
     await _refresh(hass, entity_id)
     # Two usable rows survive; the unusable one is simply absent.
     assert hass.states.get(entity_id).state == "2"
+
+
+async def test_a_list_fetches_again_on_its_own(hass, setup_integration, mock_client, freezer):
+    """An item added in Tiedenwerk shows up without anybody touching the list."""
+    entity_id = _todo_id(hass, "shopping")
+    assert hass.states.get(entity_id).state == "0"
+
+    mock_client.async_get_list.return_value = SHOPPING_ROWS
+    before = mock_client.async_get_list.await_count
+    for _ in range(3):
+        freezer.tick(timedelta(seconds=61))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+    assert mock_client.async_get_list.await_count > before
+    # One open item (Milch); Brot is ticked.
+    assert hass.states.get(entity_id).state == "1"

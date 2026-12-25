@@ -16,6 +16,7 @@ interval.
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.todo import (
@@ -30,8 +31,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import TiedenwerkConfigEntry
 from .api import TiedenwerkError
-from .const import DOMAIN, TODO_LISTS
+from .const import DEFAULT_SCAN_INTERVAL_SECONDS, DOMAIN, TODO_LISTS
 from .entity import TiedenwerkEntity
+
+# How often Home Assistant asks each list for its items (see should_poll).
+# The coordinator's own interval: two small requests a minute per family,
+# against a read limit of 120.
+SCAN_INTERVAL = timedelta(seconds=DEFAULT_SCAN_INTERVAL_SECONDS)
 
 
 async def async_setup_entry(
@@ -112,6 +118,13 @@ class TiedenwerkTodoList(TiedenwerkEntity, TodoListEntity):
         self._attr_translation_key = None
         self._attr_name = name
         self._attr_todo_items: list[TodoItem] = []
+
+    @property
+    def should_poll(self) -> bool:
+        # CoordinatorEntity answers False, because its entities are written by
+        # the coordinator. A list is not: nothing but async_update fetches its
+        # items, so without this an item added in Tiedenwerk never arrives.
+        return True
 
     @property
     def available(self) -> bool:

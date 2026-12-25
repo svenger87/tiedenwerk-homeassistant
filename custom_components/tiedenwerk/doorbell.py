@@ -42,6 +42,7 @@ from .api import (
     TiedenwerkRateLimitError,
     TiedenwerkRequestError,
     TiedenwerkVersionError,
+    async_scope_is_missing,
 )
 from .const import (
     DOMAIN,
@@ -50,6 +51,8 @@ from .const import (
     DOORBELL_PRESS_MAX_AGE_SECONDS,
     DOORBELL_REFRESH_INTERVAL_SECONDS,
     ISSUE_SHOW_CAMERA_FORBIDDEN,
+    SERVICE_REQUIRED_SCOPES,
+    SERVICE_SHOW_CAMERA,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -255,8 +258,9 @@ class DoorbellWatcher:
             # change there, not ours to override here.
             await self.client.async_show_camera(camera)
         except TiedenwerkAuthError as err:
-            if err.status != 403:
-                # 401: the token itself is dead. The coordinator turns that
+            scope = SERVICE_REQUIRED_SCOPES[SERVICE_SHOW_CAMERA]
+            if not await async_scope_is_missing(self.client, err, scope):
+                # The token itself is dead. The coordinator turns that
                 # into reauth within two polls; a second message here would
                 # only say the same thing less usefully.
                 _LOGGER.debug("Tiedenwerk rejected the token while %s rang: %s", bell, err)
@@ -264,8 +268,8 @@ class DoorbellWatcher:
             if not self._forbidden_logged:
                 _LOGGER.warning(
                     "%s rang, but Tiedenwerk refused to show camera %s: the integration "
-                    "token lacks announcements:write (\"send messages\")",
-                    bell, camera,
+                    "token lacks %s (\"send messages\")",
+                    bell, camera, scope,
                 )
                 self._forbidden_logged = True
             ir.async_create_issue(

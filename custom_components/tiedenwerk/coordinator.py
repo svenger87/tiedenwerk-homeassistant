@@ -6,7 +6,9 @@ Two different jobs with two different failure modes, so they are kept apart:
   is lost — HA marks entities unavailable in the meantime.
 * Events are a log with a cursor. A missed event is gone. So the cursor only
   advances after the events have been dispatched onto the bus, and it is
-  persisted so a Home Assistant restart resumes instead of replaying.
+  persisted so a Home Assistant restart resumes instead of replaying. An entry
+  that has no cursor yet starts at the newest event, not at the oldest one
+  Tiedenwerk still keeps.
 
 RFC-001 section 7 requires that a restart of *either* system loses nothing.
 """
@@ -21,13 +23,22 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import TiedenwerkAuthError, TiedenwerkClient, TiedenwerkError, TiedenwerkVersionError
+from .api import (
+    TiedenwerkAuthError,
+    TiedenwerkClient,
+    TiedenwerkError,
+    TiedenwerkVersionError,
+    async_scope_is_missing,
+)
 from .const import (
     DEFAULT_SCAN_INTERVAL_SECONDS,
     DOMAIN,
+    EVENTS_SCOPE,
+    ISSUE_EVENTS_FORBIDDEN,
     KNOWN_EVENTS,
     bus_event_type,
     STORAGE_KEY_CURSOR,
@@ -85,6 +96,10 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store: Store = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY_CURSOR}.{entry.entry_id}")
         self._cursor: int | None = None
         self._cursor_loaded = False
+        # Set once the token turns out to lack events:read. A token's scopes
+        # never change, and entering another token reloads the entry, which
+        # builds a new coordinator: so asking again here cannot succeed.
+        self._events_forbidden = False
         # The DoorbellWatcher for this entry, set by async_setup_entry. Hung
         # here because the coordinator is the entry's runtime_data.
         self.doorbells: Any = None
@@ -198,15 +213,69 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._rewards_recheck_at = None
         self.rewards_supported = True
 
+    async def _start_at_newest(self) -> bool:
+        """Give an entry without a cursor the newest event as its start.
+
+        Asking for events without a cursor returns the oldest retained ones, up
+        to 30 days back: adding the integration would fire a month of finished
+        tasks at every automation at once. Returns whether there is a cursor.
+        """
+        try:
+            info = await self.client.async_get_info() or {}
+        except TiedenwerkError as err:
+            _LOGGER.debug("Could not read where the events start, will retry: %s", err)
+            return False
+        scopes = info.get("scopes")
+        if isinstance(scopes, list) and EVENTS_SCOPE not in scopes:
+            # No cursor is saved, so a token that may read events starts at
+            # what is newest then, not at the day this one was entered.
+            self._report_events_forbidden()
+            return False
+        newest = info.get("cursor")
+        if not isinstance(newest, int):
+            _LOGGER.debug("Tiedenwerk did not say where its events start, will retry")
+            return False
+        await self._save_cursor(newest)
+        return True
+
+    def _report_events_forbidden(self) -> None:
+        self._events_forbidden = True
+        _LOGGER.warning(
+            "No Tiedenwerk events will arrive: the integration token lacks %s", EVENTS_SCOPE
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"{ISSUE_EVENTS_FORBIDDEN}_{self.entry.entry_id}",
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_EVENTS_FORBIDDEN,
+            translation_placeholders={"family": self.entry.title},
+        )
+
     async def _pump_events(self) -> None:
+        if self._events_forbidden:
+            return
+        if self._cursor is None and not await self._start_at_newest():
+            return
         for _ in range(MAX_EVENT_PAGES_PER_CYCLE):
             try:
                 page = await self.client.async_get_events(after_id=self._cursor)
             except TiedenwerkError as err:
+                if isinstance(err, TiedenwerkAuthError) and await async_scope_is_missing(
+                    self.client, err, EVENTS_SCOPE
+                ):
+                    self._report_events_forbidden()
+                    return
                 # Not fatal: entity state is still good, and the cursor has not
                 # moved, so nothing is lost. Next cycle retries from the same point.
                 _LOGGER.debug("Event fetch failed, will retry from cursor %s: %s", self._cursor, err)
                 return
+
+            ir.async_delete_issue(
+                self.hass, DOMAIN, f"{ISSUE_EVENTS_FORBIDDEN}_{self.entry.entry_id}"
+            )
 
             events = page.get("events") or []
             if not events:
@@ -226,7 +295,13 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         for event in events:
             event_type = bus_event_type(event.get("event_type"))
-            event_id = event.get("event_id")
+            # The server's key is `id` (DomainEvent in Tiedenwerk's
+            # integration-v1.yaml); RFC-001 calls it `event_id`. Both are
+            # read: with neither, the cursor would never move and every poll
+            # would fire the same page again.
+            event_id = event.get("id")
+            if not isinstance(event_id, int):
+                event_id = event.get("event_id")
 
             # Belt and braces against re-delivery. The server filters on
             # `id > after`, so this should not trigger — but "no duplicate

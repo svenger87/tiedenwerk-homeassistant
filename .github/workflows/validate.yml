@@ -58,7 +58,14 @@ jobs:
         run: pip install -r requirements-test.txt
       - name: Install (pinned Home Assistant ${{ matrix.ha }})
         if: matrix.ha != 'harness'
-        run: pip install "homeassistant==${{ matrix.ha }}" pytest-homeassistant-custom-component
+        # Home Assistant's own constraints file on top, which is how a real
+        # installation gets its packages. The harness needs several of them
+        # (habluetooth, bleak) without saying which version, so without it pip
+        # takes the newest, and a release made for a later Home Assistant
+        # breaks every test before it starts.
+        run: >-
+          pip install "homeassistant==${{ matrix.ha }}" pytest-homeassistant-custom-component
+          -c "https://raw.githubusercontent.com/home-assistant/core/${{ matrix.ha }}/homeassistant/package_constraints.txt"
       - run: pytest -q
 
   hassfest:
