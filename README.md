@@ -65,7 +65,7 @@ Then **Settings → Devices & Services → Add Integration → Tiedenwerk**, and
 | | |
 |---|---|
 | **Address** | the URL Home Assistant can reach Tiedenwerk on — `http://tiedenwerk.local:3000`, not `localhost` |
-| **Token** | created in Tiedenwerk under **Settings → Integrations** |
+| **Token** | created in Tiedenwerk under **Settings → Smart home & connections → Integration tokens** |
 
 The token is shown once and stored only as a fingerprint. If you lose it, make another; if you suspect it, revoke it — each token is revoked on its own without disturbing the others.
 
