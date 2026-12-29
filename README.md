@@ -128,7 +128,9 @@ Entity ids do **not** contain your family name. The device is called Tiedenwerk,
 
 `calendar.tiedenwerk_family_calendar` — the household's calendar, including events that merely *overlap* the window you're looking at, so a week's holiday shows on every day of it rather than only its first.
 
-It is `on` from an event's start until its end. A day-long event counts too: the calendar is `on` all through a birthday or a school holiday. Its attributes show the event that is running, the one that began first if there are several, and otherwise the next one within two weeks. For the next appointment whatever is running, use `sensor.tiedenwerk_next_family_event`; to act on every single event, use a [calendar trigger](https://www.home-assistant.io/integrations/calendar/#automation).
+It is `on` from an event's start until its end. An all-day event counts too: during a week's holiday entered in the calendar it is `on` the whole week. Its attributes show the event that is running, the one that began first if there are several, and otherwise the next one within two weeks. For the next appointment whatever is running, use `sensor.tiedenwerk_next_family_event`; to act on every single event, use a [calendar trigger](https://www.home-assistant.io/integrations/calendar/#automation).
+
+The birthdays and school holidays Tiedenwerk keeps in lists of their own are not in this calendar, so it stays `off` for them. The next birthday is in `sensor.tiedenwerk_next_birthday`.
 
 ### To-do lists
 
