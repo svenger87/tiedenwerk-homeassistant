@@ -7,11 +7,14 @@ that it is Lena's.
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
+import pytest
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.tiedenwerk.const import DOMAIN, TODO_LISTS
 
-from .conftest import FAMILY_ID
+from .conftest import FAMILY_ID, SUMMARY
 
 
 def _entity_id(hass, platform: str, key: str) -> str:
@@ -108,3 +111,42 @@ async def test_due_dates_are_declared_per_list(hass, setup_integration):
         assert features & TodoListEntityFeature.CREATE_TODO_ITEM
         assert features & TodoListEntityFeature.UPDATE_TODO_ITEM
         assert features & TodoListEntityFeature.DELETE_TODO_ITEM
+
+
+@pytest.mark.parametrize(
+    "school",
+    [
+        {"state": "Mia", "children": ["Mia"], "count": 1, "first_lesson": "Mathe",
+         "date": "2026-08-10", "school_day": True, "reason": None},
+        {"state": None, "children": [], "count": 0, "first_lesson": None,
+         "date": "2026-08-15", "school_day": False, "reason": "weekend"},
+        # The timetable could not be read; the rest of the summary could.
+        {"state": None, "children": [], "count": 0, "first_lesson": None,
+         "date": None, "school_day": None, "reason": None},
+    ],
+    ids=["school", "weekend", "unread"],
+)
+async def test_fields_a_newer_tiedenwerk_adds_change_nothing(
+    hass, config_entry, mock_client, school
+):
+    """The summary of Tiedenwerk 1.52 to 1.55, and one field nobody knows yet."""
+    meal = {
+        "state": "Lasagne", "meal": "Lasagne", "recipe_id": None, "meal_type": "dinner",
+        "meals": [{"meal_type": "dinner", "meal": "Lasagne", "recipe_id": None}],
+    }
+    mock_client.async_get_summary.return_value = {
+        **SUMMARY, "school_tomorrow": school, "meal_today": meal, "from_the_future": {"state": 1},
+    }
+    config_entry.add_to_hass(hass)
+    with patch("custom_components.tiedenwerk.TiedenwerkClient", return_value=mock_client):
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+
+    state = hass.states.get(_entity_id(hass, "sensor", "school_tomorrow"))
+    assert state.state == (school["state"] or "unknown")
+    assert {k: v for k, v in state.attributes.items() if k in school} == {
+        k: school[k] for k in ("children", "count", "first_lesson")
+    }
+    dinner = hass.states.get(_entity_id(hass, "sensor", "meal_today"))
+    assert dinner.state == "Lasagne"
+    assert "meals" not in dinner.attributes

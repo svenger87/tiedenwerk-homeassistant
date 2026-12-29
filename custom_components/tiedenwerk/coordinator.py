@@ -8,7 +8,8 @@ Two different jobs with two different failure modes, so they are kept apart:
   advances after the events have been dispatched onto the bus, and it is
   persisted so a Home Assistant restart resumes instead of replaying. An entry
   that has no cursor yet starts at the newest event, not at the oldest one
-  Tiedenwerk still keeps.
+  Tiedenwerk still keeps, and so does one whose cursor is ahead of the log
+  because an older backup was restored.
 
 RFC-001 section 7 requires that a restart of *either* system loses nothing.
 """
@@ -17,7 +18,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -26,6 +27,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import (
     TiedenwerkAuthError,
@@ -73,10 +75,25 @@ AUTH_FAILURE_COUNTS = "auth_failure_counts"
 # the reward sensors then appear without a reload.
 REWARDS_RECHECK_SECONDS = 3600
 
+# Which appointments the calendar entity's state is worked out from: what runs
+# now, and what comes next within the two weeks the summary looks ahead too.
+# The two days back are for an all-day event, which lasts until midnight where
+# Home Assistant is; the family's zone may already be on the next day.
+# How much older than an empty log's answer an event may be and still count as new.
+RESTART_MARGIN = timedelta(seconds=10)
+CALENDAR_BACK = timedelta(days=2)
+CALENDAR_AHEAD = timedelta(days=14)
+
 
 def _monotonic() -> float:
     """The recheck clock. A function of its own so a test can move it."""
     return time.monotonic()
+
+
+def _moment(value: Any) -> datetime | None:
+    """A timestamp as a moment, or None if it is not one."""
+    parsed = dt_util.parse_datetime(value) if isinstance(value, str) else None
+    return dt_util.as_utc(parsed) if parsed is not None else None
 
 
 class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -95,6 +112,9 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.entry = entry
         self._store: Store = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY_CURSOR}.{entry.entry_id}")
         self._cursor: int | None = None
+        # Set while the log is read from its very beginning: events from before
+        # this moment are passed over instead of fired. See _start_at_newest.
+        self._skip_before: datetime | None = None
         self._cursor_loaded = False
         # Set once the token turns out to lack events:read. A token's scopes
         # never change, and entering another token reloads the entry, which
@@ -103,6 +123,11 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The DoorbellWatcher for this entry, set by async_setup_entry. Hung
         # here because the coordinator is the entry's runtime_data.
         self.doorbells: Any = None
+        # The appointments around now, as the server sent them, for the calendar
+        # entity's state. None until the first read; a later read that fails
+        # keeps the last ones, which still say when each of them ends.
+        self.upcoming_events: list[dict[str, Any]] | None = None
+        self._calendar_failing = False
         # Points, creatures and rewards (GET /rewards), refreshed with every
         # poll. None until read, or while the last read failed. Kept apart
         # from `data`, which is the summary as the server sent it.
@@ -121,11 +146,15 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         stored = await self._store.async_load()
         if isinstance(stored, dict):
             self._cursor = stored.get("after_id")
+            self._skip_before = _moment(stored.get("skip_before"))
         self._cursor_loaded = True
 
     async def _save_cursor(self, after_id: int) -> None:
         self._cursor = after_id
-        await self._store.async_save({"after_id": after_id})
+        data: dict[str, Any] = {"after_id": after_id}
+        if self._skip_before is not None:
+            data["skip_before"] = self._skip_before.isoformat()
+        await self._store.async_save(data)
 
     async def _async_update_data(self) -> dict[str, Any]:
         await self._load_cursor()
@@ -163,8 +192,30 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # semantics are identical either way, which is why they live here and
         # not in the transport.
         await self._pump_events()
+        await self._refresh_calendar()
         await self._refresh_rewards()
         return summary
+
+    async def _refresh_calendar(self) -> None:
+        """Read the appointments around now; never fails the poll.
+
+        The summary's `next_family_event` cannot stand in for this: it has no
+        end, does not say whether it lasts all day, and moves on to the next
+        appointment the moment one starts.
+        """
+        now = dt_util.utcnow()
+        try:
+            self.upcoming_events = await self.client.async_get_calendar_events(
+                now - CALENDAR_BACK, now + CALENDAR_AHEAD
+            )
+        except TiedenwerkError as err:
+            level = logging.DEBUG if self._calendar_failing else logging.WARNING
+            _LOGGER.log(level, "Could not read Tiedenwerk's calendar: %s", err)
+            self._calendar_failing = True
+            return
+        if self._calendar_failing:
+            _LOGGER.info("Tiedenwerk's calendar is readable again")
+        self._calendar_failing = False
 
     async def _refresh_rewards(self) -> None:
         """Read points, creatures and rewards; never fails the poll.
@@ -219,6 +270,12 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Asking for events without a cursor returns the oldest retained ones, up
         to 30 days back: adding the integration would fire a month of finished
         tasks at every automation at once. Returns whether there is a cursor.
+
+        A 0 can mean two things. The family has no events yet, or, before
+        Tiedenwerk 1.55, the log could not be read; GET /events then answers
+        with an empty page, so asking there does not tell them apart either.
+        So the entry starts at 0, which gives a new family its first event, and
+        remembers when: whatever turns out to be older than that is passed over.
         """
         try:
             info = await self.client.async_get_info() or {}
@@ -235,8 +292,45 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not isinstance(newest, int):
             _LOGGER.debug("Tiedenwerk did not say where its events start, will retry")
             return False
+        if newest == 0:
+            self._skip_before = dt_util.utcnow()
         await self._save_cursor(newest)
         return True
+
+    async def _follow_a_log_that_went_back(self, page: dict[str, Any]) -> None:
+        """Move a cursor that is ahead of the log back to its newest event.
+
+        After an older backup was restored, the ids start again below the
+        cursor, and nothing would arrive until they had caught up. What the log
+        holds by then is not fired: nearly all of it is from before the
+        restore, and automations have had it already.
+        """
+        restart: int | None = None
+        if page.get("reset"):
+            restart = page.get("cursor")
+        elif page.get("reset") is None:
+            # A Tiedenwerk before 1.52 does not say it, but /info shows it. A 0
+            # is not believed: it is also its answer when it could not look.
+            try:
+                newest = (await self.client.async_get_info() or {}).get("cursor")
+            except TiedenwerkError:
+                return
+            if isinstance(newest, int) and newest > 0:
+                restart = newest
+        if isinstance(restart, int) and self._cursor is not None and restart < self._cursor:
+            _LOGGER.info(
+                "Tiedenwerk's event log went back from %s to %s, probably because a "
+                "backup was restored; going on from there",
+                self._cursor,
+                restart,
+            )
+            if restart == 0:
+                # An empty log says nothing about what a restore may bring back
+                # into it: as in _start_at_newest, older events are passed over.
+                # Not to the second, a server can hold its first event back
+                # for a few and answer 0 until then.
+                self._skip_before = dt_util.utcnow() - RESTART_MARGIN
+            await self._save_cursor(restart)
 
     def _report_events_forbidden(self) -> None:
         self._events_forbidden = True
@@ -279,6 +373,7 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             events = page.get("events") or []
             if not events:
+                await self._follow_a_log_that_went_back(page)
                 return
 
             if not await self._dispatch(events):
@@ -287,7 +382,17 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return
 
             if not page.get("has_more"):
+                if self._skip_before is not None:
+                    # Read to the end: all that follows is new.
+                    self._skip_before = None
+                    await self._save_cursor(self._cursor)
                 return
+
+    def _is_from_before_the_start(self, event: dict[str, Any]) -> bool:
+        if self._skip_before is None:
+            return False
+        occurred = _moment(event.get("occurred_at"))
+        return occurred is None or occurred < self._skip_before
 
     async def _dispatch(self, events: list[dict[str, Any]]) -> bool:
         """Fire one page onto the bus. Returns whether the cursor moved."""
@@ -317,7 +422,9 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.debug("Skipping already-delivered event %s", event_id)
                 continue
 
-            if event_type not in KNOWN_EVENTS:
+            if self._is_from_before_the_start(event):
+                _LOGGER.debug("Passing over event %s from before the start", event_id)
+            elif event_type not in KNOWN_EVENTS:
                 # Forward-compatible: a newer Tiedenwerk may emit events this
                 # version has never heard of. Ignoring them is correct; caring
                 # about them would make every Tiedenwerk upgrade a breaking one.

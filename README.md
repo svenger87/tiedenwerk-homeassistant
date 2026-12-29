@@ -65,7 +65,7 @@ Then **Settings → Devices & Services → Add Integration → Tiedenwerk**, and
 | | |
 |---|---|
 | **Address** | the URL Home Assistant can reach Tiedenwerk on — `http://tiedenwerk.local:3000`, not `localhost` |
-| **Token** | created in Tiedenwerk under **Settings → Integrations** |
+| **Token** | created in Tiedenwerk under **Settings → Smart home & connections → Integration tokens** |
 
 The token is shown once and stored only as a fingerprint. If you lose it, make another; if you suspect it, revoke it — each token is revoked on its own without disturbing the others.
 
@@ -127,6 +127,10 @@ Entity ids do **not** contain your family name. The device is called Tiedenwerk,
 ### Calendar
 
 `calendar.tiedenwerk_family_calendar` — the household's calendar, including events that merely *overlap* the window you're looking at, so a week's holiday shows on every day of it rather than only its first.
+
+It is `on` from an event's start until its end. An all-day event counts too: during a week's holiday entered in the calendar it is `on` the whole week. Its attributes show the event that is running, the one that began first if there are several, and otherwise the next one within two weeks. For the next appointment whatever is running, use `sensor.tiedenwerk_next_family_event`; to act on every single event, use a [calendar trigger](https://www.home-assistant.io/integrations/calendar/#automation).
+
+The birthdays and school holidays Tiedenwerk keeps in lists of their own are not in this calendar, so it stays `off` for them. The next birthday is in `sensor.tiedenwerk_next_birthday`.
 
 ### To-do lists
 
@@ -222,7 +226,7 @@ Fired on the Home Assistant bus, so an automation can trigger on `platform: even
 
 These come from **database triggers in Tiedenwerk**, not from its API layer — so a task ticked on the kitchen tablet fires one exactly as an API call does. Most of Tiedenwerk's screens write straight to the database, and events raised in the API layer would have missed nearly all of them.
 
-Delivery is resumable: the integration remembers the last event it processed, so a restart of either system loses nothing. A newly added integration starts with what happens from then on, not with the events Tiedenwerk still keeps from the last weeks.
+Delivery is resumable: the integration remembers the last event it processed, so a restart of either system loses nothing. A newly added integration starts with what happens from then on, not with the events Tiedenwerk still keeps from the last weeks. After you restore an older Tiedenwerk backup it goes on in the same way: nothing old fires again, and new events arrive from the next minute.
 
 If the token lacks `events:read`, **Settings → Repairs** says so, and no events are asked for until you enter another token.
 
@@ -250,6 +254,8 @@ docker logs tiedenwerk-webapp 2>&1 | grep <reference>
 ## Contributing
 
 The entity, service and event names are a published contract, frozen in [`const.py`](https://github.com/svenger87/tiedenwerk-homeassistant/tree/main/custom_components/tiedenwerk/const.py) and mirrored by Tiedenwerk's OpenAPI spec, which is checked against its implementation on every CI run. Add freely; never repurpose a name that exists — somebody's automation depends on it.
+
+The tests check the answers they make up against that spec, at a pinned commit. `scripts/api_description.py` fetches it before you run them, `--update` moves the pin to the newest one, and a weekly check says when it is out of date.
 
 ## Licence
 

@@ -2,3 +2,6 @@
 # built against, which is deliberate: tests should fail when a new Home
 # Assistant changes something under us, not silently drift.
 pytest-homeassistant-custom-component
+# Checks the answers the tests make up against Tiedenwerk's API description
+# (tests/test_api_description.py).
+jsonschema

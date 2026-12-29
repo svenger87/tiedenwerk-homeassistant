@@ -14,7 +14,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.tiedenwerk.const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
+from custom_components.tiedenwerk.const import (
+    CONF_BASE_URL,
+    CONF_TOKEN,
+    DOMAIN,
+    STORAGE_KEY_CURSOR,
+)
 
 FAMILY_ID = "11111111-2222-3333-4444-555555555555"
 
@@ -42,7 +47,12 @@ SUMMARY: dict[str, Any] = {
         "person_id": "child-1",
         "minutes_remaining": 90,
     },
-    "events_today": {"state": 2, "events": ["Jonas Physio", "Elternabend"]},
+    "events_today": {"state": 2, "events": [
+        {"title": "Jonas Physio", "start_at": "2026-08-09T13:00:00Z", "ongoing": False,
+         "all_day": False, "starts_on": None, "ends_on": None},
+        {"title": "Elternabend", "start_at": "2026-08-09T17:00:00Z", "ongoing": False,
+         "all_day": False, "starts_on": None, "ends_on": None},
+    ]},
     "shopping_items": 3,
     "tasks_due": {"state": 1, "open": 1, "overdue": 0},
     "tasks_overdue": 0,
@@ -173,6 +183,14 @@ def config_entry() -> MockConfigEntry:
         unique_id=FAMILY_ID,
         data={CONF_BASE_URL: "http://tiedenwerk.test", CONF_TOKEN: "kbi_test"},
     )
+
+
+def store_cursor(hass_storage, entry, after_id: int) -> None:
+    """The event cursor an earlier run of the integration left on disk."""
+    key = f"{STORAGE_KEY_CURSOR}.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 1, "minor_version": 1, "key": key, "data": {"after_id": after_id},
+    }
 
 
 @pytest.fixture

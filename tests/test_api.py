@@ -282,3 +282,22 @@ async def test_events_ask_for_the_new_event_names(hass, aioclient_mock):
     await _client(hass).async_get_events()
     queries = [dict(call[1].query) for call in aioclient_mock.mock_calls]
     assert queries == [{"names": "tiedenwerk", "after": "41"}, {"names": "tiedenwerk"}]
+
+
+@pytest.mark.parametrize(
+    ("sent", "reset", "cursor"),
+    [
+        ({"cursor": 40, "reset": True}, True, 40),
+        ({"cursor": 100, "reset": False}, False, 100),
+        # Before Tiedenwerk 1.52: not said, which is not "no".
+        ({"cursor": 100}, None, 100),
+    ],
+)
+async def test_whether_the_event_log_went_back_is_passed_on(
+    hass, aioclient_mock, sent, reset, cursor
+):
+    aioclient_mock.get(
+        f"{API}/events", json={"events": [], "has_more": False, **sent}, headers=JSON
+    )
+    page = await _client(hass).async_get_events(after_id=100)
+    assert (page["reset"], page["cursor"]) == (reset, cursor)
