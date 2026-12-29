@@ -27,6 +27,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import (
     TiedenwerkAuthError,
@@ -74,6 +75,13 @@ AUTH_FAILURE_COUNTS = "auth_failure_counts"
 # the reward sensors then appear without a reload.
 REWARDS_RECHECK_SECONDS = 3600
 
+# Which appointments the calendar entity's state is worked out from: what runs
+# now, and what comes next within the two weeks the summary looks ahead too.
+# The two days back are for an all-day event, which lasts until midnight where
+# Home Assistant is; the family's zone may already be on the next day.
+CALENDAR_BACK = timedelta(days=2)
+CALENDAR_AHEAD = timedelta(days=14)
+
 
 def _monotonic() -> float:
     """The recheck clock. A function of its own so a test can move it."""
@@ -104,6 +112,11 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The DoorbellWatcher for this entry, set by async_setup_entry. Hung
         # here because the coordinator is the entry's runtime_data.
         self.doorbells: Any = None
+        # The appointments around now, as the server sent them, for the calendar
+        # entity's state. None until the first read; a later read that fails
+        # keeps the last ones, which still say when each of them ends.
+        self.upcoming_events: list[dict[str, Any]] | None = None
+        self._calendar_failing = False
         # Points, creatures and rewards (GET /rewards), refreshed with every
         # poll. None until read, or while the last read failed. Kept apart
         # from `data`, which is the summary as the server sent it.
@@ -164,8 +177,30 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # semantics are identical either way, which is why they live here and
         # not in the transport.
         await self._pump_events()
+        await self._refresh_calendar()
         await self._refresh_rewards()
         return summary
+
+    async def _refresh_calendar(self) -> None:
+        """Read the appointments around now; never fails the poll.
+
+        The summary's `next_family_event` cannot stand in for this: it has no
+        end, does not say whether it lasts all day, and moves on to the next
+        appointment the moment one starts.
+        """
+        now = dt_util.utcnow()
+        try:
+            self.upcoming_events = await self.client.async_get_calendar_events(
+                now - CALENDAR_BACK, now + CALENDAR_AHEAD
+            )
+        except TiedenwerkError as err:
+            level = logging.DEBUG if self._calendar_failing else logging.WARNING
+            _LOGGER.log(level, "Could not read Tiedenwerk's calendar: %s", err)
+            self._calendar_failing = True
+            return
+        if self._calendar_failing:
+            _LOGGER.info("Tiedenwerk's calendar is readable again")
+        self._calendar_failing = False
 
     async def _refresh_rewards(self) -> None:
         """Read points, creatures and rewards; never fails the poll.
