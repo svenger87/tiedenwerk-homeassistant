@@ -240,6 +240,24 @@ async def test_after_a_restore_without_any_events_the_first_one_arrives(
     assert fired == [1]
 
 
+async def test_old_events_that_a_restore_brings_into_an_empty_log_do_not_fire(
+    hass, config_entry, mock_client, hass_storage, fired
+):
+    """The log was empty at one poll and a backup with events came back after it."""
+    server = Server(mock_client, 0)
+    store_cursor(hass_storage, config_entry, 100)
+    coordinator = await _setup(hass, config_entry, mock_client)
+
+    server.ids = list(range(1, 41))
+    server.old_ids = set(server.ids)
+    await coordinator.async_refresh()
+    assert fired == []
+
+    server.ids.append(41)
+    await coordinator.async_refresh()
+    assert fired == [41]
+
+
 async def test_a_quiet_minute_does_not_move_the_cursor(
     hass, config_entry, mock_client, hass_storage, fired
 ):

@@ -79,6 +79,8 @@ REWARDS_RECHECK_SECONDS = 3600
 # now, and what comes next within the two weeks the summary looks ahead too.
 # The two days back are for an all-day event, which lasts until midnight where
 # Home Assistant is; the family's zone may already be on the next day.
+# How much older than an empty log's answer an event may be and still count as new.
+RESTART_MARGIN = timedelta(seconds=10)
 CALENDAR_BACK = timedelta(days=2)
 CALENDAR_AHEAD = timedelta(days=14)
 
@@ -322,6 +324,12 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._cursor,
                 restart,
             )
+            if restart == 0:
+                # An empty log says nothing about what a restore may bring back
+                # into it: as in _start_at_newest, older events are passed over.
+                # Not to the second, a server can hold its first event back
+                # for a few and answer 0 until then.
+                self._skip_before = dt_util.utcnow() - RESTART_MARGIN
             await self._save_cursor(restart)
 
     def _report_events_forbidden(self) -> None:
