@@ -14,7 +14,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.tiedenwerk.const import CONF_BASE_URL, CONF_TOKEN, DOMAIN
+from custom_components.tiedenwerk.const import (
+    CONF_BASE_URL,
+    CONF_TOKEN,
+    DOMAIN,
+    STORAGE_KEY_CURSOR,
+)
 
 FAMILY_ID = "11111111-2222-3333-4444-555555555555"
 
@@ -173,6 +178,14 @@ def config_entry() -> MockConfigEntry:
         unique_id=FAMILY_ID,
         data={CONF_BASE_URL: "http://tiedenwerk.test", CONF_TOKEN: "kbi_test"},
     )
+
+
+def store_cursor(hass_storage, entry, after_id: int) -> None:
+    """The event cursor an earlier run of the integration left on disk."""
+    key = f"{STORAGE_KEY_CURSOR}.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 1, "minor_version": 1, "key": key, "data": {"after_id": after_id},
+    }
 
 
 @pytest.fixture

@@ -9,10 +9,19 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.tiedenwerk.api import TiedenwerkAuthError, TiedenwerkConnectionError
 from custom_components.tiedenwerk.const import DOMAIN
+
+from .conftest import store_cursor
+
+
+@pytest.fixture(autouse=True)
+def an_entry_that_has_a_cursor(hass_storage, config_entry):
+    """How an entry without one starts is test_event_stream.py's subject."""
+    store_cursor(hass_storage, config_entry, 0)
 
 
 def _event(event_id: int, event_type: str = "tiedenwerk_task_completed", **payload):

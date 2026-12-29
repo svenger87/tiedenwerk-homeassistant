@@ -8,7 +8,8 @@ Two different jobs with two different failure modes, so they are kept apart:
   advances after the events have been dispatched onto the bus, and it is
   persisted so a Home Assistant restart resumes instead of replaying. An entry
   that has no cursor yet starts at the newest event, not at the oldest one
-  Tiedenwerk still keeps.
+  Tiedenwerk still keeps, and so does one whose cursor is ahead of the log
+  because an older backup was restored.
 
 RFC-001 section 7 requires that a restart of *either* system loses nothing.
 """
@@ -235,8 +236,53 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not isinstance(newest, int):
             _LOGGER.debug("Tiedenwerk did not say where its events start, will retry")
             return False
+        if newest == 0 and not await self._log_is_empty():
+            _LOGGER.debug("Tiedenwerk could not say where its events start, will retry")
+            return False
         await self._save_cursor(newest)
         return True
+
+    async def _log_is_empty(self) -> bool:
+        """Whether there really are no events, when /info says 0.
+
+        Up to Tiedenwerk 1.52 /info says 0 for a log it could not read, too.
+        Starting there would fire everything it still keeps, so anything but a
+        clear yes means asking again at the next poll.
+        """
+        try:
+            page = await self.client.async_get_events(after_id=0)
+        except TiedenwerkError:
+            return False
+        return not page.get("events")
+
+    async def _follow_a_log_that_went_back(self, page: dict[str, Any]) -> None:
+        """Move a cursor that is ahead of the log back to its newest event.
+
+        After an older backup was restored, the ids start again below the
+        cursor, and nothing would arrive until they had caught up. What the log
+        holds by then is not fired: nearly all of it is from before the
+        restore, and automations have had it already.
+        """
+        restart: int | None = None
+        if page.get("reset"):
+            restart = page.get("cursor")
+        elif page.get("reset") is None:
+            # A Tiedenwerk before 1.52 does not say it, but /info shows it. A 0
+            # is not believed: it is also its answer when it could not look.
+            try:
+                newest = (await self.client.async_get_info() or {}).get("cursor")
+            except TiedenwerkError:
+                return
+            if isinstance(newest, int) and newest > 0:
+                restart = newest
+        if isinstance(restart, int) and self._cursor is not None and restart < self._cursor:
+            _LOGGER.info(
+                "Tiedenwerk's event log went back from %s to %s, probably because a "
+                "backup was restored; going on from there",
+                self._cursor,
+                restart,
+            )
+            await self._save_cursor(restart)
 
     def _report_events_forbidden(self) -> None:
         self._events_forbidden = True
@@ -279,6 +325,7 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             events = page.get("events") or []
             if not events:
+                await self._follow_a_log_that_went_back(page)
                 return
 
             if not await self._dispatch(events):

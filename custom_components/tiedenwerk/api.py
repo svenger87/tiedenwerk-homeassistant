@@ -234,6 +234,11 @@ class TiedenwerkClient:
         at 100 events and sets the flag to mean "come back immediately rather
         than waiting for your next poll"; ignoring it meant a consumer that had
         been offline for a few hours caught up at 100 events per minute.
+
+        `reset` is True when `after_id` is beyond the newest event there is
+        (an older backup was restored, or the events up to it have expired);
+        `cursor` is then where to go on from. A Tiedenwerk before 1.52 never
+        says, which is None rather than False: the caller has to look itself.
         """
         # names=tiedenwerk: the server sends tiedenwerk_* event types. A server
         # from before the rename ignores the parameter and sends kinboard_*,
@@ -243,10 +248,14 @@ class TiedenwerkClient:
             params["after"] = after_id
         payload = await self._request("GET", "/events", params=params)
         if not isinstance(payload, dict):
-            return {"events": [], "has_more": False}
+            return {"events": [], "has_more": False, "reset": None, "cursor": None}
+        reset = payload.get("reset")
+        cursor = payload.get("cursor")
         return {
             "events": payload.get("events") or [],
             "has_more": bool(payload.get("has_more")),
+            "reset": reset if isinstance(reset, bool) else None,
+            "cursor": cursor if isinstance(cursor, int) else None,
         }
 
     # -- lists ------------------------------------------------------------
