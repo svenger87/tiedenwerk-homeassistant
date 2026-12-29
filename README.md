@@ -253,6 +253,8 @@ docker logs tiedenwerk-webapp 2>&1 | grep <reference>
 
 The entity, service and event names are a published contract, frozen in [`const.py`](https://github.com/svenger87/tiedenwerk-homeassistant/tree/main/custom_components/tiedenwerk/const.py) and mirrored by Tiedenwerk's OpenAPI spec, which is checked against its implementation on every CI run. Add freely; never repurpose a name that exists — somebody's automation depends on it.
 
+The tests check the answers they make up against that spec, at a pinned commit. `scripts/api_description.py` fetches it before you run them, `--update` moves the pin to the newest one, and a weekly check says when it is out of date.
+
 ## Licence
 
 MIT. Tiedenwerk itself is licensed under the GNU AGPL 3.0 (earlier releases keep their original licences: MIT up to v1.12.1-rc.3, PolyForm Noncommercial 1.0.0 after that); this integration talks to it only over its HTTP API and stays MIT.

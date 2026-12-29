@@ -64,9 +64,31 @@ jobs:
         # takes the newest, and a release made for a later Home Assistant
         # breaks every test before it starts.
         run: >-
-          pip install "homeassistant==${{ matrix.ha }}" pytest-homeassistant-custom-component
+          pip install "homeassistant==${{ matrix.ha }}" pytest-homeassistant-custom-component jsonschema
           -c "https://raw.githubusercontent.com/home-assistant/core/${{ matrix.ha }}/homeassistant/package_constraints.txt"
+      # Tiedenwerk's own description of its API, at the commit pinned in
+      # tests/api_description.commit; the tests hold their answers against it.
+      - run: python scripts/api_description.py
       - run: pytest -q
+
+  api-description:
+    name: newest API description
+    # Weekly and by hand, not on a pull request: Tiedenwerk changing must not
+    # turn somebody's change here red. A pin that is out of date is a warning;
+    # answers in the tests that no longer match the newest description fail.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-test.txt
+      - run: pip install -r requirements-test.txt
+      - run: python scripts/api_description.py --check
+      - run: python scripts/api_description.py --latest
+      - run: pytest -q tests/test_api_description.py
 
   hassfest:
     name: hassfest

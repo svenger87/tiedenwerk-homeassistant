@@ -47,7 +47,12 @@ SUMMARY: dict[str, Any] = {
         "person_id": "child-1",
         "minutes_remaining": 90,
     },
-    "events_today": {"state": 2, "events": ["Jonas Physio", "Elternabend"]},
+    "events_today": {"state": 2, "events": [
+        {"title": "Jonas Physio", "start_at": "2026-08-09T13:00:00Z", "ongoing": False,
+         "all_day": False, "starts_on": None, "ends_on": None},
+        {"title": "Elternabend", "start_at": "2026-08-09T17:00:00Z", "ongoing": False,
+         "all_day": False, "starts_on": None, "ends_on": None},
+    ]},
     "shopping_items": 3,
     "tasks_due": {"state": 1, "open": 1, "overdue": 0},
     "tasks_overdue": 0,
