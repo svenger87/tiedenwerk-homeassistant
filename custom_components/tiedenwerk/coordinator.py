@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -88,6 +88,12 @@ def _monotonic() -> float:
     return time.monotonic()
 
 
+def _moment(value: Any) -> datetime | None:
+    """A timestamp as a moment, or None if it is not one."""
+    parsed = dt_util.parse_datetime(value) if isinstance(value, str) else None
+    return dt_util.as_utc(parsed) if parsed is not None else None
+
+
 class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Keeps entity state fresh and forwards Tiedenwerk events onto the bus."""
 
@@ -104,6 +110,9 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.entry = entry
         self._store: Store = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY_CURSOR}.{entry.entry_id}")
         self._cursor: int | None = None
+        # Set while the log is read from its very beginning: events from before
+        # this moment are passed over instead of fired. See _start_at_newest.
+        self._skip_before: datetime | None = None
         self._cursor_loaded = False
         # Set once the token turns out to lack events:read. A token's scopes
         # never change, and entering another token reloads the entry, which
@@ -135,11 +144,15 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         stored = await self._store.async_load()
         if isinstance(stored, dict):
             self._cursor = stored.get("after_id")
+            self._skip_before = _moment(stored.get("skip_before"))
         self._cursor_loaded = True
 
     async def _save_cursor(self, after_id: int) -> None:
         self._cursor = after_id
-        await self._store.async_save({"after_id": after_id})
+        data: dict[str, Any] = {"after_id": after_id}
+        if self._skip_before is not None:
+            data["skip_before"] = self._skip_before.isoformat()
+        await self._store.async_save(data)
 
     async def _async_update_data(self) -> dict[str, Any]:
         await self._load_cursor()
@@ -255,6 +268,12 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Asking for events without a cursor returns the oldest retained ones, up
         to 30 days back: adding the integration would fire a month of finished
         tasks at every automation at once. Returns whether there is a cursor.
+
+        A 0 can mean two things. The family has no events yet, or, before
+        Tiedenwerk 1.55, the log could not be read; GET /events then answers
+        with an empty page, so asking there does not tell them apart either.
+        So the entry starts at 0, which gives a new family its first event, and
+        remembers when: whatever turns out to be older than that is passed over.
         """
         try:
             info = await self.client.async_get_info() or {}
@@ -271,24 +290,10 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not isinstance(newest, int):
             _LOGGER.debug("Tiedenwerk did not say where its events start, will retry")
             return False
-        if newest == 0 and not await self._log_is_empty():
-            _LOGGER.debug("Tiedenwerk could not say where its events start, will retry")
-            return False
+        if newest == 0:
+            self._skip_before = dt_util.utcnow()
         await self._save_cursor(newest)
         return True
-
-    async def _log_is_empty(self) -> bool:
-        """Whether there really are no events, when /info says 0.
-
-        Up to Tiedenwerk 1.52 /info says 0 for a log it could not read, too.
-        Starting there would fire everything it still keeps, so anything but a
-        clear yes means asking again at the next poll.
-        """
-        try:
-            page = await self.client.async_get_events(after_id=0)
-        except TiedenwerkError:
-            return False
-        return not page.get("events")
 
     async def _follow_a_log_that_went_back(self, page: dict[str, Any]) -> None:
         """Move a cursor that is ahead of the log back to its newest event.
@@ -369,7 +374,17 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return
 
             if not page.get("has_more"):
+                if self._skip_before is not None:
+                    # Read to the end: all that follows is new.
+                    self._skip_before = None
+                    await self._save_cursor(self._cursor)
                 return
+
+    def _is_from_before_the_start(self, event: dict[str, Any]) -> bool:
+        if self._skip_before is None:
+            return False
+        occurred = _moment(event.get("occurred_at"))
+        return occurred is None or occurred < self._skip_before
 
     async def _dispatch(self, events: list[dict[str, Any]]) -> bool:
         """Fire one page onto the bus. Returns whether the cursor moved."""
@@ -399,7 +414,9 @@ class TiedenwerkCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.debug("Skipping already-delivered event %s", event_id)
                 continue
 
-            if event_type not in KNOWN_EVENTS:
+            if self._is_from_before_the_start(event):
+                _LOGGER.debug("Passing over event %s from before the start", event_id)
+            elif event_type not in KNOWN_EVENTS:
                 # Forward-compatible: a newer Tiedenwerk may emit events this
                 # version has never heard of. Ignoring them is correct; caring
                 # about them would make every Tiedenwerk upgrade a breaking one.

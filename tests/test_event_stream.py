@@ -8,12 +8,14 @@ wrong field name or a missing start shows as what a household would see.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 
 from custom_components.tiedenwerk.api import TiedenwerkAuthError, TiedenwerkConnectionError
 from custom_components.tiedenwerk.const import CONF_TOKEN, DOMAIN, STORAGE_KEY_CURSOR
@@ -31,11 +33,18 @@ class Server:
         # Whether it is new enough (1.52) to say that a cursor is ahead of its log.
         self.says_reset = says_reset
         self.ids = list(range(1, count + 1))
+        # These happened before the test; whatever is added later happens now.
+        self.old_ids = set(self.ids)
+        # A Tiedenwerk before 1.55 whose database cannot be asked for the log:
+        # it answers 200 all the same, with nothing in it.
+        self.log_unreadable = False
         self.scopes = ["family:read", "events:read"]
         client.async_get_events.side_effect = self.events
         client.async_get_info.side_effect = self.info
 
     def _row(self, event_id: int) -> dict:
+        now = dt_util.utcnow()
+        occurred = now - timedelta(days=9) if event_id in self.old_ids else now
         return {
             self.id_field: event_id,
             "event_type": "tiedenwerk_task_completed",
@@ -43,13 +52,20 @@ class Server:
             "payload": {"n": event_id},
             "actor_id": None,
             "source": "app",
-            "occurred_at": "2026-12-20T08:00:00Z",
+            "occurred_at": occurred.isoformat(),
         }
 
     async def events(self, after_id=None) -> dict:
         if "events:read" not in self.scopes:
             # 401, not 403: what Tiedenwerk answers for a missing scope.
             raise TiedenwerkAuthError("GET /events rejected with HTTP 401", status=401)
+        if self.log_unreadable:
+            return {
+                "events": [],
+                "has_more": False,
+                "reset": False if self.says_reset else None,
+                "cursor": after_id or 0,
+            }
         page = [n for n in self.ids if after_id is None or n > after_id][:PAGE]
         newest = max(self.ids, default=0)
         ahead = not page and after_id is not None and newest < after_id
@@ -62,7 +78,7 @@ class Server:
         }
 
     async def info(self) -> dict:
-        return {**INFO, "scopes": self.scopes, "cursor": max(self.ids, default=0)}
+        return {**INFO, "scopes": self.scopes, "cursor": 0 if self.log_unreadable else max(self.ids, default=0)}
 
 
 @pytest.fixture
@@ -316,11 +332,69 @@ async def test_a_start_of_0_is_not_believed_while_there_are_events(
     assert fired == [251]
 
 
-async def test_a_family_without_events_gets_its_first_one(
+@pytest.mark.parametrize("restart", [False, True], ids=["running", "restarted"])
+@pytest.mark.parametrize("says_reset", [True, False], ids=["1.52", "older"])
+async def test_an_empty_page_from_an_unreadable_log_does_not_replay_it(
+    hass, config_entry, mock_client, hass_storage, fired, says_reset, restart
+):
+    """Before 1.55 both /info and /events say "nothing" when they could not look."""
+    server = Server(mock_client, 250, says_reset=says_reset)
+    server.log_unreadable = True
+    coordinator = await _setup(hass, config_entry, mock_client)
+    await coordinator.async_refresh()
+    if restart:
+        assert await hass.config_entries.async_unload(config_entry.entry_id)
+        coordinator = await _setup(hass, config_entry, mock_client)
+    # Happened after the first poll, so it is owed.
+    server.ids.append(251)
+
+    server.log_unreadable = False
+    await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    assert fired == [251]
+
+    server.ids.append(252)
+    await coordinator.async_refresh()
+    assert fired == [251, 252]
+    key = f"{STORAGE_KEY_CURSOR}.{config_entry.entry_id}"
+    assert hass_storage[key]["data"] == {"after_id": 252}
+
+
+async def test_old_events_stay_quiet_when_the_catching_up_is_interrupted(
     hass, config_entry, mock_client, fired
+):
+    """The log fails again after its first page, and Home Assistant restarts."""
+    server = Server(mock_client, 250)
+    server.log_unreadable = True
+    coordinator = await _setup(hass, config_entry, mock_client)
+
+    async def one_page(after_id=None):
+        server.log_unreadable = after_id != 0
+        return await server.events(after_id)
+
+    mock_client.async_get_events.side_effect = one_page
+    await coordinator.async_refresh()
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+
+    server.log_unreadable = False
+    mock_client.async_get_events.side_effect = server.events
+    server.ids.append(251)
+    await _setup(hass, config_entry, mock_client)
+    assert fired == [251]
+
+
+@pytest.mark.parametrize("restart", [False, True], ids=["running", "restarted"])
+async def test_a_family_without_events_gets_its_first_one(
+    hass, config_entry, mock_client, fired, restart
 ):
     server = Server(mock_client, 0)
     coordinator = await _setup(hass, config_entry, mock_client)
-    server.ids.append(1)
     await coordinator.async_refresh()
-    assert fired == [1]
+    if restart:
+        assert await hass.config_entries.async_unload(config_entry.entry_id)
+    server.ids += [1, 2]
+    if restart:
+        coordinator = await _setup(hass, config_entry, mock_client)
+    await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    assert fired == [1, 2]
